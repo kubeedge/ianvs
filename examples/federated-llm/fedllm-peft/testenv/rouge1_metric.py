@@ -19,10 +19,24 @@ from sedna.common.class_factory import ClassFactory, ClassType
 __all__ = ["rouge1_metric"]
 
 @ClassFactory.register(ClassType.GENERAL, alias="rouge1_metric")
-def rouge1_metric(y_pred, y_true, **kwargs):
-    # normalise inputs
-    preds = list(y_pred.values()) if isinstance(y_pred, dict) else list(y_pred)
-    refs  = list(y_true.values()) if isinstance(y_true, dict) else list(y_true)
+def rouge1_metric(y_true, y_pred, **kwargs):
+    if isinstance(y_true, dict) and isinstance(y_pred, dict):
+        keys = [k for k in y_true if k in y_pred]
+        refs = [y_true[k] for k in keys]
+        preds = [y_pred[k] for k in keys]
+    elif isinstance(y_true, dict):
+        refs = list(y_true.values())
+        preds = list(y_pred)
+    elif isinstance(y_pred, dict):
+        refs = list(y_true)
+        preds = list(y_pred.values())
+    else:
+        refs = list(y_true)
+        preds = list(y_pred)
+
+    if not refs or not preds:
+        return 0.0
+
     rouge = load_metric("rouge")
     score = rouge.compute(predictions=preds, references=refs, use_stemmer=True)["rouge1"]
     return round(float(score), 4)
