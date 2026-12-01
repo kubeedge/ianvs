@@ -6,18 +6,11 @@ algorithm:
   modules:
     # kind of algorithm module; string type;
 
-    # - type: "dataset_processor"
-      # name of custom dataset processor; string type;
-      # name: "OracleRouterDatasetProcessor"
-      # the url address of custom dataset processor; string type;
-      # url: "./examples/cloud-edge-collaborative-inference/testalgorithms/data_processor.py"
-
-    
     - type: "edgemodel"
       # name of edge model module; string type;
       name: "EdgeModel"
       # the url address of edge model module; string type;
-      url: "./examples/Cloud_Robotics/cloud-edge-collaborative-inference-bench/perception-reasoning/testalgorithms/edge_model.py"
+      url: "./examples/Cloud_Robotics/cloud-edge-collaborative-inference_bench/perception-reasoning/testalgorithms/edge_model.py"
 
       hyperparameters:
       # name of the hyperparameter; string type;
@@ -30,7 +23,7 @@ algorithm:
       # name of python module; string type;
       name: "CloudModel"
       # the url address of python module; string type;
-      url: "./examples/Cloud_Robotics/cloud-edge-collaborative-inference-bench/perception-reasoning/testalgorithms/cloud_model.py"
+      url: "./examples/Cloud_Robotics/cloud-edge-collaborative-inference_bench/perception-reasoning/testalgorithms/cloud_model.py"
 
       hyperparameters:
         # name of the hyperparameter; string type;
@@ -48,4 +41,4 @@ algorithm:
       # BERTRouter, EdgeOnly, CloudOnly, RandomRouter, OracleRouter
       name: "EdgeCloudDispatcher"
       # the url address of python module; string type;
-      url: "./examples/Cloud_Robotics/cloud-edge-collaborative-inference-bench/perception-reasoning/testalgorithms/cloud_edge_dispacher.py"
+      url: "./examples/Cloud_Robotics/cloud-edge-collaborative-inference_bench/perception-reasoning/testalgorithms/cloud_edge_dispacher.py"
