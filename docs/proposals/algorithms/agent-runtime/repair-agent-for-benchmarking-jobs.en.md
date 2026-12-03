@@ -115,20 +115,30 @@ target:
   python: ./.venv/bin/python
 ```
 
-The Simple QA job selects its own `gen` model in the algorithm YAML [2], [3]. These are the three commands from the manual WSL experiment. Both launches used the same interpreter, job and working directory.
+In this manual WSL example, Ianvs runs Simple QA with `Qwen2.5-0.5B-Instruct` on one multiple-choice question [2], [3]. The terminal uses the same active Python environment and working directory throughout.
+
+**1. Run the benchmark and inspect the failure.** The first launch exits with code 1. Its log reports `No module named 'transformers'`. The model never answers the question, so this attempt produces no accuracy score.
 
 ```bash
-../qa-live/bin/python -m core.cmd.benchmarking -f examples/llm_simple_qa/benchmarkingjob.yaml
-../qa-live/bin/python -m pip install --no-index --find-links ../wheels --no-deps transformers==5.17.0
-../qa-live/bin/python -m core.cmd.benchmarking -f examples/llm_simple_qa/benchmarkingjob.yaml
+job=examples/llm_simple_qa/benchmarkingjob.yaml
+python -m core.cmd.benchmarking -f "$job" > first.log 2>&1
 ```
 
-The second launch produced this complete CSV row. The experiment archived previous outputs before each launch.
+**2. Install the missing package.** Use the same Python interpreter to install `transformers` from the local wheel directory. This installation is the repair operation between the two attempts.
 
-```csv
-rank,algorithm,acc,paradigm,basemodel,time,url
-1,simple_qa_singletask_learning,1.0,singletasklearning,gen,2026-11-19 14:48:44,./workspace/benchmarkingjob/simple_qa_singletask_learning/32949e7e-e3e5-11f1-8474-8084898ff5e8
+```bash
+python -m pip install --no-index --find-links ../wheels --no-deps transformers==5.17.0
 ```
+
+**3. Rerun the same benchmark.** Keep the job, model and question fixed. Write this attempt's output to a separate log so both runs can be inspected.
+
+```bash
+python -m core.cmd.benchmarking -f "$job" > rerun.log 2>&1
+```
+
+![WSL terminal showing the missing package, its installation, and a successful rerun with an accuracy of 1.0](./figures/ianvs-simple-qa-wsl.png)
+
+The screenshot shows the manual reproduction on 3 December 2026. The rerun exits with code 0. Below `BaseModel predict`, the first `['A']` is the reference answer and the second is the model's answer. The last command reads `acc` from the new `selected_rank.csv`. One correct answer out of one question gives `1.0`. The proposed agent would carry out these steps with the user's approval for the installation.
 
 For a separate proposed source-repair test, introduce a misspelled call in a session copy. The agent can compare it with the existing method [3] and present this exact patch before writing.
 
