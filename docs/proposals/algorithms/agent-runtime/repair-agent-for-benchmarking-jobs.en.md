@@ -157,9 +157,14 @@ The controller reserves an attempt ID before every launch, including a process t
 
 #### Metric Selection
 
-Use the metrics declared by the job. For Simple QA, one real-model answer matching its reference gives `acc = 1.0` for one question. For full completion, require exit 0, a completion record, a matching nonempty plan, every case successful and a valid value for every required metric. Apply declared thresholds and report measured values when the job specifies none. A zero exit with a missing case gives partial completion.
+Record the rerun as complete only when both checks pass.
 
-Match case IDs within an attempt and match algorithm, modules and parameter combinations across attempts. Each CLI process assigns fresh case IDs. Read only the new attempt's results when checking recovery because `Rank` can merge historical rows.
+- **Did the evaluation process finish normally?** Check that it exited with code 0 and wrote its `run_completed` record after ranking and cleanup.
+- **Did every planned test case produce its results?** Check that the rerun's plan matches the original job and contains at least one case. For each planned case, find a successful result from this attempt with a valid value for every metric the job requires.
+
+For example, suppose the job calls for two cases, one for model A and one for model B. If the process finishes normally but this attempt contains only A's result, record partial completion. B's result is unverified. Match results to the plan by case ID within the attempt. Across launches, match cases by algorithm, modules and parameters because the CLI assigns fresh IDs. Use only the current attempt's results because `Rank` can include scores from earlier runs.
+
+Report the measured scores. If the job specifies a threshold, also report whether the score meets it. Simple QA specified accuracy without a minimum. The model answered the one question correctly, so this run recorded `acc = 1.0`. An incorrect answer would still give a valid score of `0.0` for a completed run.
 
 ### Repair Agent Background
 
