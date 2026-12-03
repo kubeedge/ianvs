@@ -17,7 +17,6 @@
       - [Checks in the Target Environment](#checks-in-the-target-environment)
     - [Repair Strategies](#repair-strategies)
       - [Host Repair Strategy](#host-repair-strategy)
-        - [Model Selection](#model-selection)
         - [Run Evidence](#run-evidence)
         - [Repair Approval](#repair-approval)
         - [Evaluation Metrics](#evaluation-metrics)
@@ -244,25 +243,21 @@ Choose the execution target that contains the failure. Host repairs use the reco
 
 #### Host Repair Strategy
 
-The manual Simple QA experiment recorded two launches and one installation. A01, E01 and A02 illustrate the IDs the proposed store would assign.
+In the manual Simple QA experiment, the first run failed because `transformers` was missing. We installed the dependency and ran the same job again. The figure labels the two runs with A (Attempt) and the installation with E (Event). Its IDs are illustrative.
 
 <img src="./figures/simple-qa-repair-sequence.png" alt="Two launches of one Simple QA job with a dependency installation between them" style="zoom: 33%;" />
 
-##### Model Selection
-
-![Simple QA source showing the gen registration on line 39 and the Qwen model loaded on line 44](./figures/simple-qa-model-source.png)
-
-The screenshot shows the Simple QA implementation used in the WSL experiment. Line 39 registers the model component as `gen`. Line 44 loads `Qwen/Qwen2.5-0.5B-Instruct`, and line 48 loads its tokenizer. This is the model that answers the benchmark question. The proposed repair session selects its own model through Agent Configuration. A rerun after the dependency repair still evaluates the same Qwen model. [2], [3]
-
 ##### Run Evidence
 
-On 19 November 2026, two manual CLI runs in WSL used Ianvs `b9cf9e6`, Python 3.12 and `Qwen/Qwen2.5-0.5B-Instruct`. Both used the same command, working directory and one-question dataset prepared with `--smoke`. The evaluation ran the specified model. The IDs below illustrate how the proposed `SessionStore` would index the observed logs and CSV.
+On 19 November 2026, we ran the Simple QA job twice by hand in WSL with Ianvs `b9cf9e6` and Python 3.12. Both runs used the same command, working directory and one-question dataset prepared with `--smoke`. On the rerun, `Qwen/Qwen2.5-0.5B-Instruct` answered the question.
 
-| Record | Operation | Observed evidence |
+**Record IDs.** The letter identifies the type of record. **A** (Attempt) marks one benchmark launch. **E** (Event) marks an action recorded during a session, such as installing a dependency. **S** (Session) identifies one repair session. **J** (Job) identifies the benchmarking job across its runs. The table and diagram use illustrative IDs for the same job and session.
+
+| Record ID | Operation | Observed evidence |
 | --- | --- | --- |
-| A01 | Launch the job. | Importing `transformers` failed. Exit 1, no `acc`. |
-| E01 | Install the local `transformers==5.17.0` wheel with the same interpreter. | pip exited 0. This repair event refers to A01. |
-| A02 | Launch the original command again. | Exit 0. The real model answered `A`, matching the reference. The new CSV recorded `acc = 1.0` for one case and one question. |
+| `A01` | Launch the job for the first time. | Importing `transformers` failed. Exit 1, no `acc`. |
+| `E01` | Install the local `transformers==5.17.0` wheel with the same interpreter. | pip exited 0. This installation addresses the missing dependency reported in `A01`. |
+| `A02` | Run the same command again. | Exit 0. The model selected option A, matching the reference answer. The new CSV recorded `acc = 1.0` for one question in one test case. |
 
 ![Proposed lookup of the two attempts for job J01 and the installation event for session S01](./figures/session-evidence-lookup.png)
 
