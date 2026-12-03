@@ -140,7 +140,11 @@ python -m core.cmd.benchmarking -f "$job" > rerun.log 2>&1
 
 The screenshot shows the manual reproduction on 3 December 2026. The rerun exits with code 0. Below `BaseModel predict`, the first `['A']` is the reference answer and the second is the model's answer. The last command reads `acc` from the new `selected_rank.csv`. One correct answer out of one question gives `1.0`. The proposed agent would carry out these steps with the user's approval for the installation.
 
-For a separate proposed source-repair test, introduce a misspelled call in a session copy. The agent can compare it with the existing method [3] and present this exact patch before writing.
+For the proposed source-repair test, compare the call in the session copy with the original Simple QA source [3].
+
+![Simple QA source showing predict calling self._infer on line 65 and the method definition on line 75](./figures/simple-qa-source-call.png)
+
+In the original file, line 65 calls `self._infer(line)` and line 75 defines `_infer`. In the proposed test, change the call to `_infre` in the working copy. The agent would show the one-line repair below for approval before applying it and rerunning the job.
 
 ```diff
 -            response = self._infre(line)
@@ -190,7 +194,11 @@ The enlarged module groups show the configured client and the controller that us
 
 <img src="./figures/ianvs-controller-reading-detail.png" alt="Agent Configuration, the shared ModelClient, ToolExecutor and SessionContext in the approved module and object groups" style="zoom:30%;" />
 
-For CI reuse, start a validator subprocess in the session's working copy using the target interpreter. The inventory supplies the example directory, Python version and declared setup steps [4]. The following snippet reads an entry and reruns one static check.
+For CI reuse, start a validator subprocess in the session's working copy using the target interpreter. The inventory supplies the example directory, Python version and declared setup steps [4].
+
+![Lines 181–188 of the example inventory showing the curb-detection entry, with its benchmark_file highlighted on line 187](./figures/curb-detection-inventory.png)
+
+The screenshot shows the start of the [curb-detection inventory entry used for the check](https://github.com/kubeedge/ianvs/blob/844d19c286753f0e81098ef1d474247bd171f4d6/.github/workflows/validator/data/example_inventory.yaml#L181-L211). Line 181 starts the record for `rfnet_lifelong_learning`. On line 187, `benchmark_file` gives the same repository-relative path as `job_file` in the code below. That match selects the entire record as `entry`, including the Python version on line 184 and the preparation steps further down in the file. The validator uses this record to check the example in the current working copy.
 
 ```python
 from pathlib import Path
@@ -216,9 +224,15 @@ else:
 
 `load_inventory_examples(inventory_path, active_only=False)` returns a list of entry dictionaries. `validate_example(repo_root, example)` returns an `ExampleReport` whose checks have a name, status, message and details. When the validator directory or inventory entry is unavailable, use the job YAML and record the unavailable check. The static comparison below covers one named check on the two revisions of the curb-detection restoration [5].
 
-<img src="./figures/validator-path-results.png" alt="The curb-detection repository path check changed from ERROR with seven missing references to PASS with zero" style="zoom:33%;" />
+![WSL terminal rerunning the same repository path check before and after the curb-detection restoration](./figures/curb-path-check-terminal.png)
 
-The snippet prints `ERROR 7` before the change and `PASS 0` after it. Other checks retained warnings. For active entries, the existing dynamic validators also accept a checkout root and a list of entries and return a `StaticValidationReport`. Read the first entry's outcomes in `report.reports[0].checks` [6].
+In the first run, `ERROR 7` means the check found seven broken references. For example, line 16 of `testenv/testenv.yaml` pointed to an `accuracy.py` file that the validator could not find at that path. The second run checks the restored revision. `PASS 0` means this check found zero broken references. Other checks retained warnings.
+
+For active entries, the existing dynamic validators also accept a checkout root and a list of entries and return a `StaticValidationReport`. Read the first entry's outcomes in `report.reports[0].checks` [6].
+
+![CI runner source showing the switches for dependency checks, environment preparation, JSONL validation and smoke tests](./figures/ci-dynamic-validation-calls.png)
+
+The screenshot shows four excerpts from `validation_runner.py` [6]. Lines 214, 223 and 238 check the requested option and the list of eligible examples before invoking the dependency check, environment preparation or smoke workload. Line 230 handles JSONL validation through its own option. The agent can reuse the following three calls as needed.
 
 - `dependency_validator.validate_examples(root, [entry], install_mode="skip")` checks dependency declarations and relevant Sedna interfaces. The installation mode requires approval for the exact change.
 - `smoke_test_validator.prepare_example_environments(root, [entry])` invokes the declared preparation scripts and arguments after approval. Record inactive entries as skipped when following CI policy.
@@ -236,7 +250,9 @@ The manual Simple QA experiment recorded two launches and one installation. A01,
 
 ##### Model Selection
 
-The Simple QA job selects the `simple_qa_singletask_learning` algorithm. Its `gen` module loads the model under evaluation. A repair session selects its own model through Agent Configuration. Changing the repair model leaves the benchmark model fixed. [2], [3]
+![Simple QA source showing the gen registration on line 39 and the Qwen model loaded on line 44](./figures/simple-qa-model-source.png)
+
+The screenshot shows the Simple QA implementation used in the WSL experiment. Line 39 registers the model component as `gen`. Line 44 loads `Qwen/Qwen2.5-0.5B-Instruct`, and line 48 loads its tokenizer. This is the model that answers the benchmark question. The proposed repair session selects its own model through Agent Configuration. A rerun after the dependency repair still evaluates the same Qwen model. [2], [3]
 
 ##### Run Evidence
 
@@ -248,7 +264,9 @@ On 19 November 2026, two manual CLI runs in WSL used Ianvs `b9cf9e6`, Python 3.1
 | E01 | Install the local `transformers==5.17.0` wheel with the same interpreter. | pip exited 0. This repair event refers to A01. |
 | A02 | Launch the original command again. | Exit 0. The real model answered `A`, matching the reference. The new CSV recorded `acc = 1.0` for one case and one question. |
 
-The proposed queries take a job ID or a session ID and a record ID. They return the job’s attempt records, the cited repair event and the selected attempt’s result, respectively.
+![Proposed lookup of the two attempts for job J01 and the installation event for session S01](./figures/session-evidence-lookup.png)
+
+In the proposed lookup, selecting job `J01` returns both launches. Within session `S01`, the installation event `E01` points back to the failed attempt `A01`, while the result for `A02` supplies the new score. A Test Report can cite all three records so readers can trace the failure, the change and its verification. The comments below show the expected values for this example.
 
 ```python
 attempts = store.list_attempts(job_id="J01")
@@ -260,17 +278,19 @@ print(repair.attempt_id, result.exit_code)    # A01 0
 
 ##### Repair Approval
 
-The TUI shows the command and target interpreter for an installation, or the path, version and diff for an edit. After approval, `ToolExecutor` rechecks the target before writing. A changed file requires a fresh review. Protect the original checkout, dataset, model, labels and metric. Applying a verified patch to another checkout requires a separate decision. A user can also perform the change and request verification.
+For the installation marked `E01` above, the proposed TUI would show the target Python interpreter and the command that installs `transformers==5.17.0`. The user approves that specific operation. For the [one-line source fix](#example-implementation), the user would instead review the file path, version and diff. Before writing, `ToolExecutor` checks that the approved target still matches. If the file changed, it requests a fresh review. The original checkout, dataset, model, labels and metric remain protected. Applying the verified patch to another checkout requires a separate decision. Users may also make the change themselves and request a rerun.
 
 ##### Evaluation Metrics
 
-`Runner` combines the exit status with the current attempt’s plan, successful cases, metrics and completion record. Verification requires exit 0, a matching nonempty plan, success for every case, valid metrics and any declared thresholds. Simple QA specified `acc` without a minimum. Its result describes the single question tested.
+<img src="./figures/repair-attempt-verification.png" alt="The verification outcome depends on which planned cases and metrics the attempt actually returned" style="zoom: 33%;" />
+
+Read the middle branch for a job that expects cases A and B. If the process exits with code 0 and only A returns a result, `Runner` records partial completion. For a complete run, the process must finish normally, the recorded plan must match the nonempty plan for the job and every planned case must succeed with valid metrics. Check any declared thresholds separately. In the Simple QA run above, the measured `acc = 1.0` applies to the single question tested. The job specified no minimum score.
 
 ##### Resuming a Session (Optional)
 
 <img src="./figures/repair-cli-routes.png" alt="The CLI opens a saved repair session by its session ID" style="zoom: 33%;" />
 
-`ianvs --agent --resume SESSION_ID` retrieves the recorded job, interpreter and working copy. After an interruption, the controller checks the process and any unfinished change before continuing. Each new launch receives its own attempt ID.
+The bottom route illustrates what happens if the user pauses after installing the dependency in session `S01`. With the proposed command `ianvs --agent --resume S01`, the controller retrieves the recorded job, interpreter and working copy and checks the process and any unfinished change. Reopening the session adds no attempt. Launching the benchmark again creates the next attempt.
 
 #### Sandboxed Repair Strategy
 
@@ -280,11 +300,15 @@ Enable the job’s `simulation` and `sandbox_profile` when starting a selected R
 
 For an isolated attempt, the host starts one simulation cluster and prepares the cases and image. Each case runs in a separate Kubernetes Job. The host collects available `sandbox.log`, `sandbox_result.json` and metrics under the attempt. An approved container dependency must reach the next image. Record the cluster identity, resolved image and collected output paths. A fault in the host interpreter requires a host rerun. [7], [8]
 
-<img src="./figures/repair-attempt-verification.png" alt="The verification outcome depends on which planned cases and metrics the attempt actually returned" style="zoom: 33%;" />
+If cluster setup fails before a case starts, retain the host log, record unobserved results as unknown and check for remaining resources before retrying. For curb detection, the contributor reported a sandbox trial using 4% of the real dataset [7]. The CI smoke run for PR #1026 used a separately generated dataset [5].
 
-Exit 0 with a missing case gives partial completion. If cluster setup fails, retain the host log, mark unobserved results unknown and check for remaining resources before retrying. In the curb-detection example, the contributor's sandbox trial used 4% of the real dataset. The separate CI smoke run used 16 generated training samples and four test samples in two rounds. [5], [7]
+![Curb-detection CI artifact showing the 16 training samples, four test samples and two training rounds](./figures/curb-detection-ci-smoke.png)
 
-The scenario runner can attach an independent service-recovery verdict using the proposed `store.attach_verifier_result(session_id, attempt_id, trial_id, verdict, evidence_refs) -> SessionEvent`. The store checks the registered trial-to-attempt association. A report can retrieve this event alongside the agent's diagnosis. [9]
+Line 190 of the CI report records 16 training samples and four test samples. Line 203 shows how the 16 training samples were divided over two rounds, eight per round. These counts describe the CI run. The contributor's 4% figure describes the separate sandbox trial.
+
+![Independent scenario result EXP-029 showing successful identity, correctness and service-level checks](./figures/scenario-verifier-result.png)
+
+The [published result for trial `EXP-029`](https://github.com/bugkeep/ianvs/blob/e0e6297f03bef6e669dace854703dce2a0a44d2c/docs/proposals/test-reports/cloud-edge-ai-infra-repair/reference/results.json#L3-L19) illustrates the verdict a service verifier can supply [9]. Line 11 records the root-cause assessment. Lines 15–19 separately record the outcome of the identity, correctness and service-level checks. In the proposed integration, the scenario runner calls `store.attach_verifier_result(session_id, attempt_id, trial_id, verdict, evidence_refs) -> SessionEvent` with the verdict and its evidence. The store checks the registered trial-to-attempt association and returns the event. The Test Report can cite the verifier's verdict alongside the agent's diagnosis.
 
 ### Summary
 
