@@ -96,7 +96,7 @@ if on_result is not None:
 
 #### Change of Sedna
 
-The repair agent uses Sedna through the example's existing algorithm and simulation dependencies. A dependency check can probe the Sedna interfaces needed by a lifelong-learning example [6]. If a probe fails, the agent records the failing interface and interpreter. The changes proposed here belong in Ianvs. They require no new Sedna API.
+This proposal requires no changes to Sedna. The repair agent runs in Ianvs, and each example continues to use its existing Sedna interfaces when the agent reruns the benchmark.
 
 #### Example Implementation
 
