@@ -1,0 +1,326 @@
+- [An Integrated Repair Agent for Ianvs Benchmarking Jobs](#an-integrated-repair-agent-for-ianvs-benchmarking-jobs)
+  - [Motivation](#motivation)
+    - [Goals](#goals)
+  - [Proposal](#proposal)
+    - [Use Cases](#use-cases)
+  - [Design Details](#design-details)
+    - [Implementation Detail](#implementation-detail)
+      - [Change of Ianvs](#change-of-ianvs)
+      - [Change of Sedna](#change-of-sedna)
+      - [Example Implementation](#example-implementation)
+    - [Benchmark Construction](#benchmark-construction)
+      - [Construction Method](#construction-method)
+      - [Metric Selection](#metric-selection)
+    - [Repair Agent Background](#repair-agent-background)
+      - [Job and Run Attempt](#job-and-run-attempt)
+      - [Run Attempt Records](#run-attempt-records)
+      - [Checks in the Target Environment](#checks-in-the-target-environment)
+    - [Repair Strategies](#repair-strategies)
+      - [Host Repair Strategy](#host-repair-strategy)
+        - [Model Selection](#model-selection)
+        - [Run Evidence](#run-evidence)
+        - [Repair Approval](#repair-approval)
+        - [Evaluation Metrics](#evaluation-metrics)
+        - [Resuming a Session (Optional)](#resuming-a-session-optional)
+      - [Sandboxed Repair Strategy](#sandboxed-repair-strategy)
+    - [Summary](#summary)
+  - [Roadmap](#roadmap)
+    - [Phase 1 (Weeks 1-3)](#phase-1-weeks-1-3)
+    - [Phase 2 (Weeks 4-6)](#phase-2-weeks-4-6)
+    - [Phase 3 (Weeks 7-12)](#phase-3-weeks-7-12)
+  - [References](#references)
+
+# An Integrated Repair Agent for Ianvs Benchmarking Jobs
+## Motivation
+
+A user starts the Simple QA example with `ianvs -f examples/llm_simple_qa/benchmarkingjob.yaml`. Ianvs reaches the configured `gen` module and reports `No module named 'transformers'`. The run ends before it can score an answer. Installing the wheel restores the import, but the user still needs to determine whether the original model can answer the original question and produce the required metric.
+
+Ianvs already builds test cases, runs algorithms and computes metrics. A repair session can use this same evaluation path to answer three questions.
+
+1. Which operation failed, in which interpreter and working copy?
+2. What change did the user authorize, and which environment or file did it affect?
+3. Did a new launch complete the intended cases and produce their required metrics?
+
+### Goals
+
+* Task 1: Record each launch of an existing Benchmarking Job and make its evidence retrievable.
+* Task 2: Diagnose dependency, configuration and example-source failures, obtain approval for the proposed change and verify it with the original job.
+* Advanced Task: Run selected attempts in the Simulation Sandbox and link their case outputs to the repair report.
+
+Highlight: A single built-in repair agent will use the ordinary Ianvs command, case controller and reporting modules.
+
+## Proposal
+
+We propose a repair mode for the Ianvs CLI. The user opens a terminal interface for a job, reviews a command or file diff, approves a specific change and requests a rerun. Each launch has its own Run Attempt. The Story Manager records the initial failure, the intervening repair and the verification evidence.
+
+### Use Cases
+
+* An example user can restore a missing dependency in the interpreter that reported it. A contributor can fix a YAML path or an example method in a session working copy. A benchmark author can reopen the session and cite the attempts behind a Test Report.
+
+## Design Details
+
+The architecture below uses the three modules of the existing Ianvs benchmark node [1].
+
+- In *Test Environment Manager*, the job supplies the dataset and metrics. Agent Configuration selects the repair model, system prompt and check templates and creates one `ModelClient` for the session.
+- In *Test Case Controller*, `AgentController` chooses the next check or repair. `ToolExecutor` validates the operation and its arguments. `Runner` launches and observes the ordinary evaluation process.
+- In *Story Manager*, `SessionStore` retains session events and attempt evidence. `Rank` continues to produce the algorithm's results.
+
+<img src="./figures/ianvs-architecture-proposal.png" alt="The three existing Ianvs managers and the proposed additions for agent configuration, execution and storage" style="zoom:33%;" />
+
+### Implementation Detail
+
+#### Change of Ianvs
+
+The existing `core/cmd/benchmarking.py` parser will handle the three invocations below. The first is the ordinary command. The second opens the proposed repair interface with an agent configuration. The third reopens a recorded session.
+
+```bash
+ianvs -f examples/llm_simple_qa/benchmarkingjob.yaml
+ianvs --agent -f examples/llm_simple_qa/benchmarkingjob.yaml --agent-config ./agent.yaml
+ianvs --agent --resume SESSION_ID
+```
+
+Repair mode will recognize `--resume` before requiring `-f` and load its optional interface and model dependencies inside that branch. The proposed files under `core/` have these roles.
+
+- `cmd/agent_tui.py` presents the failure, operation, approval and verification result. `testenvmanager/agent_config.py` and `model_client.py` resolve `load_agent_config(path) -> AgentConfiguration` and `config.create_model_client() -> ModelClient`.
+- `testcasecontroller/agent_controller.py` uses `session_context.py`, `tool_executor.py` and `runner.py`. The proposed calls are `ToolExecutor.execute(context, request) -> ToolResult` and `Runner.run(context, attempt_id) -> AttemptResult`.
+- `storymanager/session_store.py` assigns identities and provides queries such as `get_attempt(session_id, attempt_id) -> AttemptResult`. A report uses the returned record's own log, metric and output paths.
+
+The Runner gives the child CLI private report and output paths using `--internal-report PATH` and `--internal-workspace PATH`. The child overrides its output workspace in memory. In `cmd/obj/benchmarkingjob.py`, the proposed `BenchmarkingJob.run(on_result=None)` keeps the ordinary call valid and exposes the case plan when an observer is supplied. The existing `build_testcases(test_env, test_object)` populates `test_cases`. The existing `run_testcases(workspace, simulation_controller=None)` returns successful cases and a case-ID mapping to metrics and time.
+
+```python
+self.testcase_controller.build_testcases(self.test_env, self.test_object)
+if on_result is not None:
+    planned = [str(case.id) for case in self.testcase_controller.test_cases]
+    on_result("cases_built", {"planned_case_ids": planned})
+```
+
+#### Change of Sedna
+
+The repair agent uses Sedna through the example's existing algorithm and simulation dependencies. A dependency check can probe the Sedna interfaces needed by a lifelong-learning example [6]. If a probe fails, the agent records the failing interface and interpreter. The changes proposed here belong in Ianvs. They require no new Sedna API.
+
+#### Example Implementation
+
+The proposed `agent.yaml` selects the repair model and the interpreter that will run the benchmark. Resolve the prompt, static and dynamic check templates and interpreter relative to this file. Keep the resolved interpreter in `SessionContext` across resumes. The client resolves the named credential locally and excludes its value from prompts, tool logs and reports.
+
+```yaml
+model:
+  endpoint: https://model.example.org/v1
+  name: repair-model
+  api_key_env: IANVS_REPAIR_MODEL_KEY
+system_prompt: ./prompts/repair.md
+check_templates:
+  static: ./checks/static.md
+  dynamic: ./checks/dynamic.md
+target:
+  python: ./.venv/bin/python
+```
+
+The Simple QA job selects its own `gen` model in the algorithm YAML [2], [3]. These are the three commands from the manual WSL experiment. Both launches used the same interpreter, job and working directory.
+
+```bash
+../qa-live/bin/python -m core.cmd.benchmarking -f examples/llm_simple_qa/benchmarkingjob.yaml
+../qa-live/bin/python -m pip install --no-index --find-links ../wheels --no-deps transformers==5.17.0
+../qa-live/bin/python -m core.cmd.benchmarking -f examples/llm_simple_qa/benchmarkingjob.yaml
+```
+
+The second launch produced this complete CSV row. The experiment archived previous outputs before each launch.
+
+```csv
+rank,algorithm,acc,paradigm,basemodel,time,url
+1,simple_qa_singletask_learning,1.0,singletasklearning,gen,2026-11-19 14:48:44,./workspace/benchmarkingjob/simple_qa_singletask_learning/32949e7e-e3e5-11f1-8474-8084898ff5e8
+```
+
+For a separate proposed source-repair test, introduce a misspelled call in a session copy. The agent can compare it with the existing method [3] and present this exact patch before writing.
+
+```diff
+-            response = self._infre(line)
++            response = self._infer(line)
+```
+
+### Benchmark Construction
+
+#### Construction Method
+
+Create a session working copy with the repository's relative paths and the registered locations of external data and models. Record the selected algorithm, model, parameters, input versions, labels, metrics and thresholds. Test dependency installation, a broken YAML path and a broken example method independently. In each case, run the same logical job again against the protected inputs.
+
+The controller reserves an attempt ID before every launch, including a process that fails to start. The Runner keeps stdout, stderr, the process status and the most recent observed stage. The child records `cases_built` after construction and `run_completed` only after ranking and normal cleanup. If an import fails early, unavailable case counts and metrics remain unknown.
+
+#### Metric Selection
+
+Use the metrics declared by the job. For Simple QA, one real-model answer matching its reference gives `acc = 1.0` for one question. For full completion, require exit 0, a completion record, a matching nonempty plan, every case successful and a valid value for every required metric. Apply declared thresholds and report measured values when the job specifies none. A zero exit with a missing case gives partial completion.
+
+Match case IDs within an attempt and match algorithm, modules and parameter combinations across attempts. Each CLI process assigns fresh case IDs. Read only the new attempt's results when checking recovery because `Rank` can merge historical rows.
+
+### Repair Agent Background
+
+#### Job and Run Attempt
+
+The object diagram places Test Case and Run Attempt at the same level. A Test Case evaluates a Test Object in one Test Environment. Each Run Attempt is one launch of the logical Benchmarking Job. A launch can execute several cases or stop before building any.
+
+<img src="./figures/ianvs-run-attempt-object-model.png" alt="Approved Ianvs object model with the Job to Run Attempt association and the owners of the result" style="zoom:33%;" />
+
+Each successful parse of the job YAML creates a new Python `BenchmarkingJob` instance. The logical job ID persists across launches. Installing a dependency is an event that refers to the failure which prompted it.
+
+#### Run Attempt Records
+
+The enlarged view shows the original relationship endpoints and the stored result. **New task** creates a job ID for the intended evaluation. **New session** retains the selected job ID and assigns a session ID. Using the same YAML path alone does not establish job identity.
+
+<img src="./figures/ianvs-object-reading-detail.png" alt="Original Job and Run Attempt endpoint labels 1 and n and the Story Manager's stored AttemptResult" style="zoom:33%;" />
+
+`SessionStore` indexes events by session and attempts by job. It keeps the first failure after a later attempt succeeds. A Test Report can cite a failure by attempt ID, an installation or edit by event ID and the new score by its own attempt ID.
+
+#### Checks in the Target Environment
+
+The enlarged module groups show the configured client and the controller that uses it. The two `ModelClient` labels represent one object. `SessionContext` stores the job, session, interpreter, working directory and authorized scope. `AgentController` selects the relevant check template and evidence, and the client returns text or a tool name and arguments.
+
+<img src="./figures/ianvs-controller-reading-detail.png" alt="Agent Configuration, the shared ModelClient, ToolExecutor and SessionContext in the approved module and object groups" style="zoom:30%;" />
+
+For CI reuse, start a validator subprocess in the session's working copy using the target interpreter. The inventory supplies the example directory, Python version and declared setup steps [4]. The following snippet reads an entry and reruns one static check.
+
+```python
+from pathlib import Path
+import sys
+
+root = Path.cwd()
+validator = root / ".github/workflows/validator"
+sys.path.insert(0, str(validator))
+from services.inventory_loader import load_inventory_examples
+from static_validator import validate_example
+
+entries = load_inventory_examples(validator / "data/example_inventory.yaml", active_only=False)
+job_file = "examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/benchmarkingjob.yaml"
+entry = next((item for item in entries if item.get("benchmark_file") == job_file), None)
+if entry is None:
+    print("No inventory entry for this job. Continue from its job YAML.")
+else:
+    report = validate_example(repo_root=root, example=entry)
+    for check in report.checks:
+        if check.name == "Repository path references exist":
+            print(check.status, len(check.details))
+```
+
+`load_inventory_examples(inventory_path, active_only=False)` returns a list of entry dictionaries. `validate_example(repo_root, example)` returns an `ExampleReport` whose checks have a name, status, message and details. When the validator directory or inventory entry is unavailable, use the job YAML and record the unavailable check. The static comparison below covers one named check on the two revisions of the curb-detection restoration [5].
+
+<img src="./figures/validator-path-results.png" alt="The curb-detection repository path check changed from ERROR with seven missing references to PASS with zero" style="zoom:33%;" />
+
+The snippet prints `ERROR 7` before the change and `PASS 0` after it. Other checks retained warnings. For active entries, the existing dynamic validators also accept a checkout root and a list of entries and return a `StaticValidationReport`. Read the first entry's outcomes in `report.reports[0].checks` [6].
+
+- `dependency_validator.validate_examples(root, [entry], install_mode="skip")` checks dependency declarations and relevant Sedna interfaces. The installation mode requires approval for the exact change.
+- `smoke_test_validator.prepare_example_environments(root, [entry])` invokes the declared preparation scripts and arguments after approval. Record inactive entries as skipped when following CI policy.
+- `smoke_test_validator.validate_examples(root, [entry])` runs the smoke workload. Simple QA smoke uses a preset response. Verification of the user's repair launches the specified model.
+
+### Repair Strategies
+
+Choose the execution target that contains the failure. Host repairs use the recorded interpreter and session copy. Sandboxed repairs carry an approved change into the image or inputs used for the next isolated attempt.
+
+#### Host Repair Strategy
+
+The manual Simple QA experiment recorded two launches and one installation. A01, E01 and A02 illustrate the IDs the proposed store would assign.
+
+<img src="./figures/simple-qa-repair-sequence.png" alt="Two launches of one Simple QA job with a dependency installation between them" style="zoom: 33%;" />
+
+##### Model Selection
+
+The Simple QA job selects the `simple_qa_singletask_learning` algorithm. Its `gen` module loads the model under evaluation. A repair session selects its own model through Agent Configuration. Changing the repair model leaves the benchmark model fixed. [2], [3]
+
+##### Run Evidence
+
+On 19 November 2026, two manual CLI runs in WSL used Ianvs `b9cf9e6`, Python 3.12 and `Qwen/Qwen2.5-0.5B-Instruct`. Both used the same command, working directory and one-question dataset prepared with `--smoke`. The evaluation ran the specified model. The IDs below illustrate how the proposed `SessionStore` would index the observed logs and CSV.
+
+| Record | Operation | Observed evidence |
+| --- | --- | --- |
+| A01 | Launch the job. | Importing `transformers` failed. Exit 1, no `acc`. |
+| E01 | Install the local `transformers==5.17.0` wheel with the same interpreter. | pip exited 0. This repair event refers to A01. |
+| A02 | Launch the original command again. | Exit 0. The real model answered `A`, matching the reference. The new CSV recorded `acc = 1.0` for one case and one question. |
+
+The proposed queries take a job ID or a session ID and a record ID. They return the job’s attempt records, the cited repair event and the selected attempt’s result, respectively.
+
+```python
+attempts = store.list_attempts(job_id="J01")
+repair = store.get_event(session_id="S01", event_id="E01")
+result = store.get_attempt(session_id="S01", attempt_id="A02")
+print([item.attempt_id for item in attempts])  # ['A01', 'A02']
+print(repair.attempt_id, result.exit_code)    # A01 0
+```
+
+##### Repair Approval
+
+The TUI shows the command and target interpreter for an installation, or the path, version and diff for an edit. After approval, `ToolExecutor` rechecks the target before writing. A changed file requires a fresh review. Protect the original checkout, dataset, model, labels and metric. Applying a verified patch to another checkout requires a separate decision. A user can also perform the change and request verification.
+
+##### Evaluation Metrics
+
+`Runner` combines the exit status with the current attempt’s plan, successful cases, metrics and completion record. Verification requires exit 0, a matching nonempty plan, success for every case, valid metrics and any declared thresholds. Simple QA specified `acc` without a minimum. Its result describes the single question tested.
+
+##### Resuming a Session (Optional)
+
+<img src="./figures/repair-cli-routes.png" alt="The CLI opens a saved repair session by its session ID" style="zoom: 33%;" />
+
+`ianvs --agent --resume SESSION_ID` retrieves the recorded job, interpreter and working copy. After an interruption, the controller checks the process and any unfinished change before continuing. Each new launch receives its own attempt ID.
+
+#### Sandboxed Repair Strategy
+
+Enable the job’s `simulation` and `sandbox_profile` when starting a selected Run Attempt. The host and the pods have distinct responsibilities.
+
+<img src="./figures/repair-sandbox-execution.png" alt="The host prepares the job and collects results from a Kubernetes Job for each case" style="zoom:50%;" />
+
+For an isolated attempt, the host starts one simulation cluster and prepares the cases and image. Each case runs in a separate Kubernetes Job. The host collects available `sandbox.log`, `sandbox_result.json` and metrics under the attempt. An approved container dependency must reach the next image. Record the cluster identity, resolved image and collected output paths. A fault in the host interpreter requires a host rerun. [7], [8]
+
+<img src="./figures/repair-attempt-verification.png" alt="The verification outcome depends on which planned cases and metrics the attempt actually returned" style="zoom: 33%;" />
+
+Exit 0 with a missing case gives partial completion. If cluster setup fails, retain the host log, mark unobserved results unknown and check for remaining resources before retrying. In the curb-detection example, the contributor's sandbox trial used 4% of the real dataset. The separate CI smoke run used 16 generated training samples and four test samples in two rounds. [5], [7]
+
+The scenario runner can attach an independent service-recovery verdict using the proposed `store.attach_verifier_result(session_id, attempt_id, trial_id, verdict, evidence_refs) -> SessionEvent`. The store checks the registered trial-to-attempt association. A report can retrieve this event alongside the agent's diagnosis. [9]
+
+### Summary
+
+Task 1 will establish the command entry and run records.
+
+- Demonstrate ordinary evaluation, then retrieve a repair session’s first failure, approved change and rerun by ID.
+
+Task 2 will verify dependency, configuration and source repairs.
+
+- Rerun each repair with the original model, data, labels and metric.
+- Reject unapproved, stale or out-of-scope writes and detect manually altered labels or scoring code.
+- Check that a missing case, stale ranking CSV or missing completion record prevents a successful verdict.
+
+The advanced task will verify isolated execution and reporting.
+
+- Run two sandboxed attempts and identify the image and case outputs that verify the approved change.
+- Retain setup-failure evidence and report the independent scenario verdict alongside the agent’s diagnosis.
+
+## Roadmap
+
+### Phase 1 (Weeks 1-3)
+
+- Add the CLI entry, case-plan observer and session store.
+- Demonstrate an ordinary run and two instrumented launches with separate reports.
+
+### Phase 2 (Weeks 4-6)
+
+- Connect the model, terminal interface, working copy and CI checks.
+- Demonstrate dependency, YAML and source repairs with approvals, refusal tests and verified reruns.
+
+### Phase 3 (Weeks 7-12)
+
+- Integrate the Simulation Sandbox, session resume and independent scenario-verifier evidence.
+- Review the two isolated attempts, a host-side setup failure and a report reopened by session ID.
+
+## References
+
+[1] KubeEdge-Ianvs, [Architecture and definitions of objects](https://ianvs.readthedocs.io/en/latest/distributed-synergy-ai-benchmarking.html).
+
+[2] KubeEdge-Ianvs, [Simple QA example and job configuration at the tested revision](https://github.com/kubeedge/ianvs/tree/b9cf9e6814b3233169a40ac24abae5a04070b395/examples/llm_simple_qa).
+
+[3] KubeEdge-Ianvs, [Simple QA model implementation at the tested revision](https://github.com/kubeedge/ianvs/blob/b9cf9e6814b3233169a40ac24abae5a04070b395/examples/llm_simple_qa/testalgorithms/gen/basemodel.py#L61-L76).
+
+[4] KubeEdge-Ianvs, [Example inventory loader](https://github.com/kubeedge/ianvs/blob/844d19c286753f0e81098ef1d474247bd171f4d6/.github/workflows/validator/services/inventory_loader.py#L165-L167).
+
+[5] KubeEdge-Ianvs, [Curb-detection example restoration, PR #1026](https://github.com/kubeedge/ianvs/pull/1026), and [CI smoke run](https://github.com/kubeedge/ianvs/actions/runs/44492266425/job/135450743184).
+
+[6] KubeEdge-Ianvs, [Example validation runner and dynamic check sequence](https://github.com/kubeedge/ianvs/blob/c4c3a9fdf1cac711e953af4f9ac13c75e3666628/.github/workflows/validator/validation_runner.py#L197-L244).
+
+[7] KubeEdge-Ianvs, [Simulation Sandbox implementation, PR #1041](https://github.com/kubeedge/ianvs/pull/1041), and [the contributor’s curb-detection sandbox run](https://github.com/kubeedge/ianvs/issues/348#issuecomment-5646272094).
+
+[8] KubeEdge-Ianvs, [Simulation environment and sandbox configuration](https://github.com/kubeedge/ianvs/blob/c4c3a9fdf1cac711e953af4f9ac13c75e3666628/docs/guides/how-to-build-simulation-env.md#L129-L168).
+
+[9] KubeEdge-Ianvs, [Cloud-edge infrastructure repair scenario, draft implementation PR #1010](https://github.com/kubeedge/ianvs/pull/1010).

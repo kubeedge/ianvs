@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="143" viewBox="0 0 900 143" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" font-size="19" fill="#1b2c32">
+<title id="title">Missing repository path references in curb-detection</title><desc id="desc">For the Repository path references exist check, seven missing path references were reported before PR 1026 and zero afterward.</desc>
+<rect width="900" height="143" fill="white"/>
+<text x="13" y="26" font-size="22" font-weight="700">Missing paths in curb-detection</text>
+<text x="13" y="49" font-size="17">Check: Repository path references exist</text>
+<line x1="282" y1="54" x2="282" y2="125" stroke="#697f88" stroke-width="1.4"/>
+<g id="before" data-count="7"><text x="13" y="78">Before #1026</text>
+<text x="155" y="78" font-size="17" font-weight="700" fill="#913c36">ERROR</text>
+<rect x="282" y="61" width="490" height="20" fill="#88b9c8"/><text x="788" y="78" font-weight="700">7</text></g>
+<g id="after" data-count="0"><text x="13" y="118">After #1026</text>
+<text x="155" y="118" font-size="17" font-weight="700" fill="#276743">PASS</text>
+<circle cx="282" cy="111" r="4.2" fill="#326579"/><text x="298" y="118" font-weight="700">0</text></g>
+</svg>
