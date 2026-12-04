@@ -1,0 +1,15 @@
+# The curb-detection example requirements for the sandbox image (python:3.8-slim):
+# CPU-only PyTorch, as the default torch wheel on Linux brings CUDA (about 2 GB), and
+# headless OpenCV, as opencv-python needs libGL, which slim images do not have.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.4.1+cpu
+torchvision==0.19.1+cpu
+tensorboard
+Pillow
+opencv-python-headless
+numpy
+pandas
+scipy
+matplotlib
+seaborn
+tqdm
