@@ -1,0 +1,50 @@
+benchmarkingjob:
+  # PoC of the Simulation Sandbox for lifelong learning: the unchanged
+  # cityscapes-synthia curb-detection example (RFNet, restored in kubeedge/ianvs#1026),
+  # run as a KubeEdge workload on a simulated edge node, with system metrics and an
+  # emulated edge network. Data: a real 4% subset of the example dataset (24 train and
+  # 8 test images, half real and half synthetic), made by make_subset.py next to this
+  # file. Run from the Ianvs root:
+  #   ianvs -f tests/simulation/lifelong_curb_poc/benchmarkingjob.yaml
+  name: "curb_lifelong_sandbox_poc"
+  workspace: "./workspace/curb_lifelong_sandbox_poc"
+  # the example testenv, with the dataset paths of the subset
+  testenv: "./tests/simulation/lifelong_curb_poc/testenv.yaml"
+  test_object:
+    type: "algorithms"
+    algorithms:
+      # the example algorithm, unchanged
+      - name: "rfnet_lifelong_learning"
+        url: "./examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/testalgorithms/rfnet/rfnet_algorithm.yaml"
+  rank:
+    sort_by: [ { "accuracy": "descend" }, { "samples_transfer_ratio": "ascend" } ]
+    visualization:
+      mode: "selected_only"
+      method: "print_table"
+    selected_dataitem:
+      paradigms: [ "all" ]
+      modules: [ "all" ]
+      hyperparameters: [ "all" ]
+      metrics: [ "accuracy", "samples_transfer_ratio", "wall_time_s", "peak_memory_mb", "cpu_utilization_avg", "network_profile" ]
+    save_mode: "selected_and_all"
+  simulation:
+    cloud_number: 1
+    edge_number: 1
+    cluster_name: "curb-lifelong-poc"
+    kubeedge_version: "v1.21.0"
+  sandbox_profile:
+    enabled: true
+    # the example is tested on Python 3.8
+    base_image: "python:3.8-slim"
+    requirements:
+      - "./tests/simulation/lifelong_curb_poc/requirements.txt"
+    data_paths:
+      - "./dataset/curb-detection-4pct"
+    timeout: 5400
+    system_metrics: "all"
+  device_simulation:
+    # RFNet peaks at about 5.5 GB with its four data loader workers
+    max_memory_mb: 6144
+    max_cpu_cores: 2
+    network_bandwidth_mbps: 50
+    network_latency_ms: 20
