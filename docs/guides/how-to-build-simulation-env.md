@@ -1,50 +1,74 @@
 # How to build simulation env
 
-This document introduces how to build a edge-cloud AI simulation environment(e.g. kubeedge sedna) with just one host.
+Ianvs can build an edge-cloud cluster on one host, with Kubernetes, KubeEdge and Sedna, and run each test case as a Kubernetes Job on a simulated edge node, with the memory, CPU and network of an edge device. Next to the algorithm metrics, the leaderboard then shows system metrics such as run time, CPU, memory and network use.
 
-## Introduction to `simulation controller`
+## Quick start
 
-The `simulation controller` is the core module of system simulation. The simulation controller has been supplemented, which build and deploy local edge-cloud simulation environment with K8s.
+You need:
 
-![](https://github.com/kubeedge/ianvs/blob/main/docs/proposals/simulation/images/simulation_controller.jpg?raw=true)
+- a Linux host, or WSL 2 on Windows (see below);
+- Docker, with its daemon running, and [kind](https://kind.sigs.k8s.io/docs/user/quick-start/);
+- at least 4 CPU cores and 4 GB of available memory for the cluster, plus what your test cases need;
+- network access to Docker Hub, GitHub and PyPI.
 
-The models in `simulation controller` are as follows:
+Install Ianvs with the [installation guide](how-to-install-ianvs.md), then run the example from the Ianvs root:
 
-- The `Simulation System Administrator` is used to
-  1. parse the system config(simulation)
-  2. check the host enviroment, e.g. check if the host has installed docker, kind, and whether memory > 4GB
-  3. build the simulation enviroment
-  4. create and deploy the moudles needed in simulation enviroment
-  5. close and delete the simulation enviroment
-- The `Simulation Job Administrator` is the core module for manage the simulation job, and provides the following funcitons:
-  1. build the docker images of algorithms to be tested
-  2. generate the YAML file of `simulation job`
-  3. deploy and delete the `simulation job` in K8s
-  4. list-watch the results of `simulation job` in K8s
+```shell
+ianvs -f tests/simulation/sandbox_example/benchmarkingjob.yaml
+```
 
-## Simulation System Administrator Experiment
+Ianvs builds the cluster (about 4 minutes), builds the sandbox image, runs three small test cases as Jobs on the edge node (one finishes, one is killed for exceeding its 1 GiB memory limit, one raises an error), ranks the one that finished, and removes the cluster.
 
-At present, we have completed the construction of simulation environment through `Simulation System Administrator` module.
+### On Windows with WSL 2
 
-The detailed process is as follows:
+Run Ianvs inside a WSL 2 distribution such as Ubuntu 24.04, with Docker Desktop's WSL integration enabled for it. WSL 2 gets half of the host memory by default. To give it a fixed share and leave enough for Windows, set it in `%UserProfile%\.wslconfig`, for example on a 16 GB laptop:
+
+```ini
+[wsl2]
+memory=10GB
+processors=4
+swap=4GB
+```
+
+Then run `wsl --shutdown` and start the distribution again.
+
+## The simulation controller
+
+![Ianvs Simulation Sandbox: architecture overview](../proposals/simulation/sandbox-engine/images/Ianvs_Sandbox_Simulation_Architecture_Overview.png)
+
+The `simulation controller` has three parts:
+
+- The `Simulation System Administrator`
+  1. parses the `simulation` config;
+  2. checks the host: Docker, kind, memory and CPU;
+  3. builds the simulation cluster with Sedna's all-in-one installer: kind for the Kubernetes nodes, KubeEdge for the edge nodes, and Sedna;
+  4. removes the cluster when the job ends.
+- The `Simulation Job Administrator`
+  1. builds the image the test cases run in, and loads it into the node;
+  2. generates the Kubernetes Job of each test case, with the limits of the simulated device;
+  3. runs the Job on the node and deletes it afterwards;
+  4. collects the result from the pod's termination message, and copies the outputs back to the host.
+- The `System Metrics Profiler` samples the pod's cgroup and network from the node while the test case runs.
+
+## Building the simulation cluster
 
 ### 1. Prepare the `benchmarkingJob.yaml` file
 
-Typically, the config file `benchmarkingJob.yaml` is as follows, which represents the configuration information required for a benchmarkingJob.
+A benchmarking job looks like this:
 
 ```yaml
 benchmarkingjob:
   # job name of benchmarking; string type;
   name: "benchmarkingjob"
-  
+
   # the url address of job workspace that will reserve the output of tests; string type;
   # default value: "./workspace"
-  workspace: "./workspace-mmlu"
+  workspace: "./workspace"
 
   # the url address of test environment configuration file; string type;
   # the file format supports yaml/yml;
-  testenv: "./examples/cloud-edge-collaborative-inference-for-llm/testenv/testenv.yaml"
-  
+  testenv: "./examples/pcb-aoi/singletask_learning_bench/fault_detection/testenv/testenv.yaml"
+
   # the configuration of test object
   test_object:
     ...
@@ -54,7 +78,7 @@ benchmarkingjob:
     ...
 ```
 
-We need to supplement the config of simulation in the `benchmarkingJob.yaml`, such as the following.
+Add a `simulation` block to build a cluster for it:
 
 ```yaml
 benchmarkingjob:
@@ -80,53 +104,48 @@ Ianvs downloads the Sedna all-in-one installer from Sedna's `main` branch. To us
 
 Invalid values (booleans, negative or out-of-range node counts, empty names, non-string versions) are rejected when the config is parsed. Unknown keys are ignored with a warning. The simulation environment is torn down automatically when the job ends, even if it fails.
 
-The simulation requires a Linux host with Docker and kind installed. Ianvs no longer auto-installs them; it stops with a clear error if they are missing.
+The simulation requires a Linux host with Docker and kind installed. Ianvs does not install them; it stops with a clear error if they are missing.
 
 If building the environment fails, Ianvs removes the partially built cluster before reporting the error. If one test case fails, the results of the test cases that completed are still ranked; the job stops with an error only when every test case fails.
 
 ### 2. Run the benchmarkingJob
 
-We just need to attach the `benchmarkingJob.yaml` when executing the `ianvs` command as before. Just like `ianvs -f /somepath/benchmarkingJob.yaml`
+Attach the `benchmarkingJob.yaml` when running the `ianvs` command as usual: `ianvs -f /somepath/benchmarkingJob.yaml`.
 
-Next, the `Simulation System Administrator` module will first check your system environment, including the following checks:
+The `Simulation System Administrator` first checks the host:
 
 1. Whether `docker` is installed and its daemon is reachable. If not, Ianvs stops with an error that links to the Docker installation guide.
 2. Whether `kind` is installed and `kind version` runs. If not, Ianvs stops with an error that links to the kind quick start.
 3. Whether at least 4 GB of memory is available. Ianvs reads `MemAvailable` from `/proc/meminfo` (falling back to `MemFree`), and inside a container it also applies the container's memory limit (cgroup).
 4. Whether at least 4 CPU cores are available. Ianvs counts the cores it is allowed to use, and inside a container it also applies the container's CPU limit (cgroup), so the check reflects what the simulation can really use.
 
-If you pass the above environment tests, you will see output like the following in the terminal (adapted from the original 2022 run, in the current check order; your timestamps and line numbers will differ).
+Then it builds the cluster. A run with one cloud worker and one edge node prints, among the installer's output (your timestamps will differ):
 
 ```shell
-[2022-10-29 01:12:54,544] simulation_system_admin.py(48) [INFO] - check docker successful
-[2022-10-29 01:12:54,559] simulation_system_admin.py(61) [INFO] - check Kind successful
-[2022-10-29 01:12:54,617] simulation_system_admin.py(99) [INFO] - check memory successful
-[2022-10-29 01:12:54,626] simulation_system_admin.py(130) [INFO] - check cpu successful
-```
-
-Next, the module starts installing all-in-one environment of sedna. If all goes well, you should get the following output:
-
-```shell
+[2026-11-19 15:46:26,913] simulation_system_admin.py(54) [INFO] - check docker successful
+[2026-11-19 15:46:26,922] simulation_system_admin.py(71) [INFO] - check Kind successful
+[2026-11-19 15:46:26,922] simulation_system_admin.py(141) [INFO] - check memory successful
+[2026-11-19 15:46:26,923] simulation_system_admin.py(170) [INFO] - check cpu successful
+...
 NAME                  READY   STATUS    RESTARTS   AGE
-gm-5bb9c898d6-45fnv   1/1     Running   0          33s
-kb-6b7897c89-ljxbb    1/1     Running   0          34s
-lc-9tkdj              1/1     Running   0          33s
-lc-cc5gl              1/1     Running   0          33s
-lc-qnhfp              1/1     Running   0          33s
-lc-tmx62              1/1     Running   0          33s
+gm-749fcfc594-swfgn   1/1     Running   0          45s
+kb-565cfb996c-xdmm7   1/1     Running   0          46s
+lc-6sml4              1/1     Running   0          45s
+lc-hl285              1/1     Running   0          45s
+lc-jpf4s              1/1     Running   0          45s
 Sedna is running:
 See GM status: kubectl -n sedna get deploy
 See LC status: kubectl -n sedna get ds lc
 See Pod status: kubectl -n sedna get pod
-[I1029 01:16:56.974] Mini Sedna is created successfully
-[2022-10-29 01:17:12,880] simulation_system_admin.py(170) [INFO] - Congratulation! The simulation enviroment build successful!
+[I1119 15:49:17.268] Mini Sedna is created successfully
+[2026-11-19 15:49:17,269] simulation_system_admin.py(230) [INFO] - Congratulation! The simulation enviroment build successful!
 ```
 
-In the end. You get an all-in-one environment of sedna.
+The cluster has a control plane, the cloud workers and the edge nodes, each a container on the host. With only a `simulation` block, the test cases still run on the host; the next section runs them in the cluster.
 
 ## Running the test cases in the simulation cluster
 
-By default the test cases still run on the host. Add a `sandbox_profile` to run each test case as a Kubernetes Job in the simulation cluster instead, with the memory and CPU limits of an edge device:
+Add a `sandbox_profile` to run each test case as a Kubernetes Job in the simulation cluster, with the memory and CPU limits of an edge device:
 
 ```yaml
 benchmarkingjob:
@@ -158,7 +177,7 @@ A `sandbox_profile` needs a `simulation` block, and `device_simulation` needs a 
 
 How a test case runs:
 
-1. Before the first test case, the `Simulation Job Administrator` builds the image from the Ianvs `core`, `requirements.txt`, the wheels in `resources/third_party` and the `requirements` entries (requirement files or local `.whl` files). A local wheel is installed without the dependencies it declares, as examples install their algorithm wheels on the host; list what it needs in a requirements file. The image is tagged by the digest of those files, so an unchanged image is not rebuilt. The image is imported straight into the node's containerd, so no registry is needed.
+1. Before the first test case, the `Simulation Job Administrator` builds the image from the Ianvs `core`, `requirements.txt`, the newest Sedna wheel in `resources/third_party` and the `requirements` entries (requirement files or local `.whl` files). A local wheel is installed without the dependencies it declares, as examples install their algorithm wheels on the host; list what it needs in a requirements file. The image is tagged by the digest of those files, so an unchanged image is not rebuilt. The image is imported straight into the node's containerd, so no registry is needed.
 2. The test cases run on an edge node if the cluster has one, else on a cloud worker, else on the control plane.
 3. The files a test case reads (its test environment and algorithm configs, the paths they reference, and `data_paths`) are copied onto the node and mounted at the same absolute paths. They are copied once per run and shared by the test cases, so a large dataset is not copied again for each test case. The Job runs from the host's working directory, so relative paths in the configs resolve as they do on the host.
 4. The Job's memory and CPU limits come from `device_simulation`, or else from the paradigm's defaults:
@@ -173,12 +192,18 @@ How a test case runs:
    | jointinference | 4096 | 2 |
    | multiedgeinference | 2048 | 2 |
 
-   Swap is turned off for the node's pods, so a test case over its memory limit is OOM-killed instead of swapping.
-5. The Job's network is shaped with `tc`/`netem` before the test case starts: `network_bandwidth_mbps` in both directions, and `network_latency_ms` added to every round trip. The defaults are 100 Mbit/s and 0 ms.
+   Swap is turned off for the node's pods, so a test case over its memory limit is OOM-killed instead of swapping. As on a Linux device, `/dev/shm` is memory-backed, holds up to half of the memory limit and counts against it; PyTorch data loader workers, for example, pass their batches through it.
+5. The pods of an edge node can reach outside the cluster, as on a real edge device, for example to download pretrained weights when a test case starts. The Job's network is shaped with `tc`/`netem` before the test case starts: `network_bandwidth_mbps` in both directions, and `network_latency_ms` added to every round trip. The defaults are 100 Mbit/s and 0 ms.
 6. While the Job runs, the `System Metrics Profiler` samples the pod's cgroup on its node (memory, CPU, disk I/O), its network traffic and the size of its output directory. Nothing runs inside the test case.
 7. The pod reports its metrics in its termination message, which the node reports to the API server. Pods on KubeEdge edge nodes cannot reach the API server themselves, so they cannot write the result to a ConfigMap. The test case's output directory is copied back to the host workspace, together with `sandbox_result.json` and the pod's log, `sandbox.log`.
 
 A test case that fails in the sandbox fails alone, as on the host. It is reported as `OOM_FAILURE` (it exceeded its memory limit), `EXEC_FAILURE` (it raised an error, with the error in the log) or `TIMEOUT`, and it is still ranked: the leaderboard has a `status` column, and a failed test case has a row with its status and the system metrics measured before it failed. A failed test case also keeps what it wrote before it failed, its `sandbox.log`, and a `sandbox_result.json` with its status, error and system metrics.
+
+Tips for the image:
+
+- Use a `base_image` with the Python version the example is tested on, for example `python:3.8-slim`.
+- On Linux, `pip install torch` brings the CUDA libraries (about 2 GB), which the sandbox cannot use. For CPU-only PyTorch, start the requirements file with `--extra-index-url https://download.pytorch.org/whl/cpu` and pin the `+cpu` builds, as `tests/simulation/lifelong_curb_poc/requirements.txt` does.
+- Slim images have no `libGL`, which `opencv-python` needs; use `opencv-python-headless`.
 
 ### System metrics
 
@@ -200,23 +225,48 @@ The system metrics of each test case are merged into its results, after the test
 | `network_latency_ms` / `network_profile` | the emulated delay, and a label of the network condition, e.g. `50mbps-20ms` | ms / text |
 | `gpu_*` | GPU utilization, memory, power and energy | `N/A`: the simulation cluster has no GPUs |
 
-MB means 2^20 bytes. Samples are taken every 2 seconds, so the averages of a test case that runs only a few seconds rest on few samples; `peak_memory_mb` comes from the kernel and misses no spike.
+MB means 2^20 bytes. Samples are taken every 2 seconds, so the averages of a test case that runs only a few seconds rest on few samples; `peak_memory_mb` comes from the kernel and misses no spike. For a glossary of the terms and a worked example of every metric, see §6.4 of the [Simulation Sandbox proposal](../proposals/simulation/sandbox-engine/sandbox-engine.md#64-system-metrics-in-reports).
+
+## Examples that run in the sandbox
+
+These jobs run unchanged examples in the sandbox, from the Ianvs root:
+
+| Paradigm | Example | Job | Notes |
+|---|---|---|---|
+| Single-task learning | a threshold classifier in three test cases: one finishes, one exceeds its memory, one raises an error | `tests/simulation/sandbox_example/benchmarkingjob.yaml` | a few minutes, no dataset to download |
+| Single-task learning | `examples/pcb-aoi/singletask_learning_bench/fault_detection` (FPN) | `tests/simulation/pcb_aoi_poc/benchmarkingjob.yaml` | a prebuilt image with TensorFlow 1.14, see the Dockerfile next to the job |
+| Lifelong learning | `examples/cityscapes-synthia/lifelong_learning_bench/curb-detection` (RFNet) | `tests/simulation/lifelong_curb_poc/benchmarkingjob.yaml` | a real 4% subset of the dataset, see `make_subset.py` next to the job |
+
+As of November 2026, the examples of the other paradigms do not run in the sandbox: the incremental learning, federated learning and federated class-incremental learning examples on CIFAR-100 and PCB-AoI fail on the host too, and the joint inference and multi-edge inference examples, like the federated LLM one, need a GPU, which the simulation cluster does not have, or cloud LLM API keys. Issue [#194](https://github.com/kubeedge/ianvs/issues/194) tracks every example: whether it runs on the host and in the sandbox, and what blocks it.
+
+### Validating another example
+
+An example can run in the sandbox once it runs on the host and its needs fit the simulated device. To try one, for example after restoring it:
+
+1. Run the example on the host first, as its README describes.
+2. Copy its `benchmarkingjob.yaml` and add the `simulation`, `sandbox_profile` and `device_simulation` blocks, as the jobs in the table above do. List the example's requirements file in `sandbox_profile` `requirements`, and its dataset in `data_paths`.
+3. Run the copy. If a test case fails, its status and its `sandbox.log` say why; the [Troubleshooting](#troubleshooting) table lists the usual causes. If the example runs on the host but fails in the sandbox for a reason the table does not explain, the cause can be in the sandbox: open an issue with the log.
+4. Record the result in [#194](https://github.com/kubeedge/ianvs/issues/194).
 
 ## Troubleshooting
 
 | Message or symptom | Cause | What to do |
 |---|---|---|
 | `docker is not installed; install it from https://docs.docker.com/get-docker/` | Docker is not on the host. | Install Docker, then run Ianvs again. |
-| `docker is installed but the daemon is not reachable; is it running?` | The Docker daemon is stopped, or your user cannot access it. | Start the daemon (for example `sudo systemctl start docker`) and make sure your user may run `docker version`. |
+| `docker is installed but the daemon is not reachable; is it running?` | The Docker daemon is stopped, or your user cannot access it. | Start the daemon (for example `sudo systemctl start docker`, or Docker Desktop with WSL integration) and make sure your user may run `docker version`. |
 | `kind is not installed; install it from https://kind.sigs.k8s.io/docs/user/quick-start/` | kind is not on the host. | Install kind, then run Ianvs again. |
 | `failed to download the installer from ...` | The Sedna all-in-one installer could not be downloaded. | Check the host's network access to `raw.githubusercontent.com`; building the environment needs a network connection. |
-| `cannot read host memory info (simulation requires a Linux host)` | Ianvs is not running on Linux. | Run the simulation on a Linux host. |
+| `cannot read host memory info (simulation requires a Linux host)` | Ianvs is not running on Linux. | Run the simulation on a Linux host, or in WSL 2 on Windows. |
 | `The current free memory is insufficient ...` or `The number of cpus is insufficient ...` | The host, or the container Ianvs runs in, has less than 4 GB of available memory or fewer than 4 CPU cores. | Free memory, raise the container's limits, or use a larger host. The message shows the current and required values. |
+| Windows becomes slow while the cluster runs | WSL 2 takes memory that Windows needs. | Limit WSL 2 in `.wslconfig` (see [On Windows with WSL 2](#on-windows-with-wsl-2)). |
 | The build fails while pulling `kubeedge/sedna-allinone-node:v1.30.0` | The node image is not available from Docker Hub. | Build it locally with Sedna's `scripts/installation/build-allinone-image.sh` (about 2 minutes), then run Ianvs again. |
 | The edge nodes fail to join with a `kubeedge_version` other than v1.21.0 | The node image's `keadm` is built for KubeEdge v1.21.0. | Use the default `v1.21.0`, or a node image built for your version. |
 | A test case fails with `OOM_FAILURE` | It needed more memory than its limit in the sandbox. | Raise `device_simulation` `max_memory_mb`, or reduce what the test case loads. |
 | A test case fails with `EXEC_FAILURE` and `No module named ...` | A package the algorithm needs is not in the sandbox image. | List the example's requirements file, or its local wheel, in `sandbox_profile` `requirements`. |
+| A test case fails with `EXEC_FAILURE` and `libGL.so.1: cannot open shared object file` | `opencv-python` needs `libGL`, which slim images do not have. | Use `opencv-python-headless` in the requirements file. |
 | A test case fails with `EXEC_FAILURE` and a missing file | The algorithm reads a path that none of its configs reference. | Add the path to `sandbox_profile` `data_paths`. |
+| A test case fails with `EXEC_FAILURE` and a CUDA error | The algorithm needs a GPU; the simulation cluster has none. | Run it on the host, or on a CPU code path if the example has one. |
+| `pods of ... cannot reach outside the cluster` | The edge node could not set up NAT for its pods. | Test cases that download a model or a dataset will fail; check that the node image has `iptables`, as the Sedna all-in-one node image does. |
 | A test case fails with `TIMEOUT` | It ran longer than `sandbox_profile` `timeout`. | Raise `timeout`. |
 | `EXEC_FAILURE: network emulation could not be applied: ...` | `tc` could not shape the pod's network on its node. | Check that the node image has `tc` (iproute2) and that the node container is privileged, as the Sedna all-in-one nodes are. |
 | `sandbox_profile system_metrics: unknown metrics [...]` | A name in `system_metrics` is not a system metric. | Use `"all"` or names from the System metrics table. |

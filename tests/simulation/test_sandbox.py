@@ -141,9 +141,11 @@ class JobAdministratorTest(unittest.TestCase):
         self.assertEqual(container["resources"]["limits"], {"memory": "1024Mi", "cpu": "2"})
         self.assertEqual(container["workingDir"], "/work")
         self.assertEqual([m["mountPath"] for m in container["volumeMounts"]],
-                         ["/data", "/ws/out"])
-        self.assertEqual([v["hostPath"]["path"] for v in spec["volumes"]],
+                         ["/data", "/ws/out", "/dev/shm"])
+        self.assertEqual([v["hostPath"]["path"] for v in spec["volumes"] if "hostPath" in v],
                          [f"{sja.INPUT_STAGE_ROOT}/data", f"{sja.NODE_STAGE_ROOT}/ianvs-x/ws/out"])
+        # /dev/shm: memory-backed, half of the memory limit
+        self.assertEqual(spec["volumes"][-1]["emptyDir"], {"medium": "Memory", "sizeLimit": "512Mi"})
 
     def test_build_image_with_wheel(self):
         dockerfiles = []
@@ -179,6 +181,21 @@ class JobAdministratorTest(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(tmp)),
                              ["README.md", "other-1.0-py3-none-any.whl",
                               "sedna-0.6.0.2-py3-none-any.whl"])
+
+    def test_enable_egress(self):
+        with mock.patch.object(sja.subprocess, "run", return_value=mock.Mock(
+                returncode=0, stdout="10.244.0.0/24\n", stderr="")) as run:
+            SimulationJobAdministrator.enable_egress("edge0")
+        cmd = run.call_args[0][0]
+        self.assertEqual(cmd[:5], ["docker", "exec", "edge0", "sh", "-c"])
+        self.assertIn(sja.EDGE_CNI_CONFIG, cmd[-1])
+        self.assertIn("MASQUERADE", cmd[-1])
+        # a node without the edge CNI config (a cloud worker) is left alone, quietly;
+        # another failure only warns: the test cases still run
+        for code in (3, 1):
+            with mock.patch.object(sja.subprocess, "run", return_value=mock.Mock(
+                    returncode=code, stdout="", stderr="")):
+                SimulationJobAdministrator.enable_egress("worker")
 
     def test_cri_log_text(self):
         raw = ("2026-11-12T10:00:00.1Z stdout F epoch 1\n"

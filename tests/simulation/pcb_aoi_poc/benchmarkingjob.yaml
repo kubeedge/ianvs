@@ -1,0 +1,49 @@
+benchmarkingjob:
+  # PoC of the Simulation Sandbox proposal (Weeks 11-12): the unchanged
+  # pcb-aoi single-task learning example (FPN), run as KubeEdge workloads on a
+  # simulated edge node, with system metrics and an emulated edge network.
+  # Run from the Ianvs root: ianvs -f tests/simulation/pcb_aoi_poc/benchmarkingjob.yaml
+  name: "pcb_aoi_sandbox_poc"
+  workspace: "./workspace/pcb_aoi_sandbox_poc"
+  # the example's own test environment and algorithm, unchanged
+  testenv: "./examples/pcb-aoi/singletask_learning_bench/fault_detection/testenv/testenv.yaml"
+  test_object:
+    type: "algorithms"
+    algorithms:
+      - name: "fpn_singletask_learning"
+        url: "./examples/pcb-aoi/singletask_learning_bench/fault_detection/testalgorithms/fpn/fpn_algorithm.yaml"
+  rank:
+    sort_by: [ { "f1_score": "descend" } ]
+    visualization:
+      mode: "selected_only"
+      method: "print_table"
+    selected_dataitem:
+      paradigms: [ "all" ]
+      modules: [ "all" ]
+      hyperparameters: [ "all" ]
+      # the example's metrics, then the sandbox's system metrics
+      metrics: [ "f1_score",
+                 "wall_time_s", "peak_memory_mb", "cpu_utilization_avg",
+                 "network_bandwidth_mbps_avg", "network_profile" ]
+    save_mode: "selected_and_all"
+  simulation:
+    cloud_number: 1
+    edge_number: 1
+    cluster_name: "pcb-aoi-sandbox-poc"
+    kubeedge_version: "v1.21.0"
+  sandbox_profile:
+    enabled: true
+    # prebuilt from tests/simulation/pcb_aoi_poc/Dockerfile (see there): FPN needs
+    # TensorFlow 1.14 and its package directory on PYTHONPATH
+    image: "ianvs-sandbox-pcb-aoi:poc"
+    # index.txt lists image files that no config references directly
+    data_paths: [ "./dataset" ]
+    # per test case; the two (momentum 0.95 / 0.5) run one after the other
+    timeout: 5400
+    system_metrics: "all"
+  device_simulation:
+    # FPN was OOM-killed at 4096 MiB in #1041 and completed at 6144 MiB
+    max_memory_mb: 6144
+    max_cpu_cores: 2
+    network_bandwidth_mbps: 50
+    network_latency_ms: 20

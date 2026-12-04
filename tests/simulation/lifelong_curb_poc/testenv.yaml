@@ -1,0 +1,17 @@
+# The testenv of the cityscapes-synthia curb-detection example, with the dataset
+# paths of the 4% real subset (see make_subset.py).
+testenv:
+  dataset:
+    train_index: "./dataset/curb-detection-4pct/train_data/index.txt"
+    test_index: "./dataset/curb-detection-4pct/test_data/index.txt"
+  model_eval:
+    model_metric:
+      name: "accuracy"
+      url: "./examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/testenv/accuracy.py"
+    threshold: 0
+    operator: "<"
+  metrics:
+    - name: "accuracy"
+      url: "./examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/testenv/accuracy.py"
+    - name: "samples_transfer_ratio"
+  incremental_rounds: 2
