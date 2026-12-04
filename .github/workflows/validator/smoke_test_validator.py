@@ -28,6 +28,7 @@ from typing import Dict, List, Mapping, Optional, Sequence
 
 from services import lifelong_smoke
 from services.inventory_loader import DEFAULT_INVENTORY_PATH, load_inventory_examples
+from services.script_hooks import script_hook_command
 from static_validator import (
     FAIL,
     PASS,
@@ -771,7 +772,15 @@ def _run_smoke_command(
     smoke_command: Sequence[str],
     timeout_seconds: int,
 ) -> None:
-    command = list(smoke_command) if smoke_command else _default_smoke_command(benchmark_file)
+    try:
+        hook = script_hook_command(repo_root, example, "smoke_test_script")
+    except ValueError as error:
+        _append_check(report, name="Runtime smoke test", status=FAIL, message=str(error))
+        return
+    command = list(smoke_command) if smoke_command else (
+        hook + ["--benchmark-file", benchmark_file, "--timeout", str(timeout_seconds)]
+        if hook else _default_smoke_command(benchmark_file)
+    )
     env = dict(os.environ)
     if prepared_dataset_root:
         env["IANVS_SMOKE_DATASET_ROOT"] = str(prepared_dataset_root)
