@@ -174,13 +174,21 @@ class Rank:
             # fill data
             all_df.loc[i] = row_data
 
-        new_df = self._concat_existing_data(all_df)
+        new_df = self._concat_existing_data(all_df, self._get_all_hps_names(test_cases))
 
         return self._sort_all_df(new_df, self._get_all_metric_names(test_results))
 
-    def _concat_existing_data(self, new_df):
+    def _concat_existing_data(self, new_df, hps_names=()):
         if utils.is_local_file(self.all_rank_file):
-            old_df = pd.read_csv(self.all_rank_file, index_col=0)
+            # hyperparameter values are stored as strings, so read them back as
+            # the same strings; otherwise rows from a rerun never match earlier
+            # rows. A converter keeps values like "None" from becoming NaN, and
+            # "N/A" is how _save_all writes a missing value.
+            old_df = pd.read_csv(self.all_rank_file, index_col=0,
+                                 converters={name: str for name in hps_names})
+            for name in hps_names:
+                if name in old_df.columns:
+                    old_df[name] = old_df[name].replace("N/A", np.nan)
             new_df = pd.concat([old_df, new_df])
         return new_df
 
