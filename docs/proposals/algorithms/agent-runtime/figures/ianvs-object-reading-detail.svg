@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="217" viewBox="0 0 900 217" role="img" aria-labelledby="title desc">
+<title id="title">Details from the Ianvs repair agent object model</title>
+<desc id="desc">Left: the original red association between Benchmarking Job and Run Attempt, with 1 at the Job end and n at the Attempt end. Right: the SessionStore and AttemptResult objects in the Story Manager column of the same diagram.</desc>
+<defs xmlns="http://www.w3.org/2000/svg"><style>text{font:24px Arial,sans-serif;fill:#1d1d1a;text-anchor:middle;dominant-baseline:central}.module{fill:#d0f1fa}.object{fill:#ffc000}.edge{stroke:#d84047;stroke-width:1.45;fill:none}</style>
+<marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="11.4" refY="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 .7 11 6 0 11.3" fill="none" stroke="#d84047" stroke-width="1.35"/></marker></defs>
+<style>.note text{font:20px Arial, Helvetica, sans-serif;text-anchor:start;dominant-baseline:alphabetic;fill:#1d1d1a}.note .heading{font-weight:bold}#storage text{font-size:28.15px;letter-spacing:-.35px}</style>
+<rect width="900" height="217" fill="white"/>
+<g class="note" transform="translate(12,70)"><text y="0" class="heading">One logical job</text><text y="35">Each launch creates</text><text y="61">a Run Attempt.</text></g>
+<g id="relation" transform="translate(219 11) scale(.92) translate(-102 -18)"><g xmlns="http://www.w3.org/2000/svg" id="J" data-kind="object" aria-label="Benchmarking Job"><rect x="102" y="18" width="205" height="74" rx="12" class="object"/><text x="204.5" y="41.44">Benchmarking</text><text x="204.5" y="68.56">Job</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="R" data-kind="object" aria-label="Run Attempt"><rect x="130" y="161" width="150" height="68" rx="11" class="object"/><text x="205" y="195">Run Attempt</text></g>
+<g xmlns="http://www.w3.org/2000/svg" data-relation="J-R"><path class="edge" d="M190 92 L190 161" marker-end="url(#arrow)"/><text class="edge-label" x="172" y="110">1</text><text class="edge-label" x="172" y="144">n</text></g></g>
+<path d="M447 13V204" fill="none" stroke="#cdd8da"/>
+<g class="note" transform="translate(478,70)"><text y="0" class="heading">Story Manager</text><text y="35">The store retains</text><text y="61">each attempt’s result.</text></g>
+<g id="storage" transform="translate(739 5) scale(.60) translate(-2382 -172)"><g xmlns="http://www.w3.org/2000/svg" id="store" data-kind="object" aria-label="SessionStore"><rect x="2382" y="172" width="180" height="164" rx="19" class="object"/><text x="2472" y="254">SessionStore</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="storedresult" data-kind="object" aria-label="AttemptResult"><rect x="2382" y="346" width="180" height="169" rx="19" class="object"/><text x="2472" y="430.5">AttemptResult</text></g></g>
+</svg>

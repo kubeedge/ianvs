@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="172" viewBox="0 0 900 172" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#1b2c32">
+<title id="title">Simple QA repair sequence</title>
+<desc id="desc">Two launches of one logical Simple QA job with an intervening dependency installation. The first run fails on import. The same command runs the real model after installation and obtains accuracy 1.0 on one question. The identifiers illustrate how a session could record this manual run.</desc>
+<metadata><![CDATA[flowchart LR
+    A01["A01 · Run Attempt"] --> E01["E01 · Repair event"] --> A02["A02 · Run Attempt"]]]></metadata>
+<rect width="900" height="172" fill="white"/>
+<g id="A01" transform="translate(4,4)">
+  <rect x="0" y="0" width="278" height="163" rx="5" fill="white" stroke="#798a90" stroke-width="1.5"/>
+  <path d="M5 .75H273Q277.25 .75 277.25 5V38H.75V5Q.75 .75 5 .75Z" fill="#d0f1fa"/>
+  <text x="14" y="26" font-size="20" font-weight="700">A01 · Run Attempt</text>
+  <text x="14" y="64" font-size="22" font-weight="700">Import fails</text>
+  <text x="14" y="90">No module named</text>
+  <text x="14" y="112">'transformers'</text>
+  <path d="M14 126H264" stroke="#b4c0c4"/>
+  <text x="14" y="151" font-size="20" font-weight="700">Process exit 1</text>
+</g>
+<g id="E01" transform="translate(311,4)">
+  <rect x="0" y="0" width="278" height="163" rx="5" fill="white" stroke="#798a90" stroke-width="1.5"/>
+  <path d="M5 .75H273Q277.25 .75 277.25 5V38H.75V5Q.75 .75 5 .75Z" fill="#ffe499"/>
+  <text x="14" y="26" font-size="20" font-weight="700">E01 · Repair event</text>
+  <text x="14" y="64" font-size="22" font-weight="700">Install dependency</text>
+  <text x="14" y="90">transformers==5.17.0</text>
+  <text x="14" y="112">Same Python environment</text>
+  <path d="M14 126H264" stroke="#b4c0c4"/>
+  <text x="14" y="151" font-size="20" font-weight="700">pip exit 0</text>
+</g>
+<g id="A02" transform="translate(618,4)">
+  <rect x="0" y="0" width="278" height="163" rx="5" fill="white" stroke="#798a90" stroke-width="1.5"/>
+  <path d="M5 .75H273Q277.25 .75 277.25 5V38H.75V5Q.75 .75 5 .75Z" fill="#d0f1fa"/>
+  <text x="14" y="26" font-size="20" font-weight="700">A02 · Run Attempt</text>
+  <text x="14" y="64" font-size="22" font-weight="700">Rerun the same job</text>
+  <text x="14" y="90">Same command, real model</text>
+  <text x="14" y="112">1 case · 1 question</text>
+  <path d="M14 126H264" stroke="#b4c0c4"/>
+  <text x="14" y="151" font-size="20" font-weight="700">Process exit 0 · acc = 1.0</text>
+</g>
+<g fill="none" stroke="#c34546" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">
+<path d="M287 84h18m-6 -5 6 5-6 5"/>
+<path d="M594 84h18m-6 -5 6 5-6 5"/>
+</g>
+</svg>
