@@ -78,13 +78,29 @@ ianvs --agent -f examples/llm_simple_qa/benchmarkingjob.yaml --agent-config ./ag
 ianvs --agent --resume SESSION_ID
 ```
 
-Repair mode will recognize `--resume` before requiring `-f` and load its optional interface and model dependencies inside that branch. The proposed files under `core/` have these roles.
+**Proposed file layout.** The figure groups the files under their existing directories in `core/`. The proposal extends two files, adds eight and calls three existing files through their current interfaces.
 
-- `cmd/agent_tui.py` presents the failure, operation, approval and verification result. `testenvmanager/agent_config.py` and `model_client.py` resolve `load_agent_config(path) -> AgentConfiguration` and `config.create_model_client() -> ModelClient`.
-- `testcasecontroller/agent_controller.py` uses `session_context.py`, `tool_executor.py` and `runner.py`. The proposed calls are `ToolExecutor.execute(context, request) -> ToolResult` and `Runner.run(context, attempt_id) -> AttemptResult`.
-- `storymanager/session_store.py` assigns identities and provides queries such as `get_attempt(session_id, attempt_id) -> AttemptResult`. A report uses the returned record's own log, metric and output paths.
+![Proposed core file layout grouped by CLI, Test Environment Manager, Test Case Controller and Story Manager, with each file marked Add, Extend or Reuse](./figures/repair-file-layout.png)
 
-The Runner gives the child CLI private report and output paths using `--internal-report PATH` and `--internal-workspace PATH`. The child overrides its output workspace in memory. In `cmd/obj/benchmarkingjob.py`, the proposed `BenchmarkingJob.run(on_result=None)` keeps the ordinary call valid and exposes the case plan when an observer is supplied. The existing `build_testcases(test_env, test_object)` populates `test_cases`. The existing `run_testcases(workspace, simulation_controller=None)` returns successful cases and a case-ID mapping to metrics and time.
+| File under `core/` | Change | How it participates in a repair |
+| --- | --- | --- |
+| `cmd/benchmarking.py` | Extend | Keep the ordinary `-f` route. On `--agent`, handle `--resume` before requiring a job file and load the optional terminal and model dependencies only in repair mode. |
+| `cmd/obj/benchmarkingjob.py` | Extend | Add an optional observer to `BenchmarkingJob.run(on_result=None)`. Report the case plan after construction, the results from this run and completion after ranking and cleanup. Ordinary callers still call `run()`. |
+| `cmd/agent_tui.py` | Add | Show the failure, the target interpreter or file, and the proposed command or diff. Pass the user's decision to the controller, then display the rerun result. |
+| `testenvmanager/testenv/testenv.py` | Reuse | The job calls `TestEnv.prepare()` to prepare the dataset declared by the benchmark. |
+| `testenvmanager/agent_config.py` | Add | `load_agent_config(path) -> AgentConfiguration` reads the repair model settings, prompt and check-template paths, and target Python. At session startup, `config.create_model_client() -> ModelClient` creates the shared client. |
+| `testenvmanager/model_client.py` | Add | Implement the client used by the controller. Send the selected check template and relevant evidence to the repair model and return its text or proposed tool call. |
+| `testcasecontroller/testcasecontroller.py` | Reuse | The job calls `build_testcases(test_env, test_object)` to populate `test_cases`. On the host, `run_testcases(workspace)` returns the successful cases and a mapping from case ID to metrics and time. |
+| `testcasecontroller/agent_controller.py` | Add | Use the session context and model client to select a check. Request approval for a change, dispatch the approved operation to the executor and ask the runner to verify it. |
+| `testcasecontroller/session_context.py` | Add | Supply the controller, executor and runner with the same job ID, session ID, interpreter, working copy and authorized paths. |
+| `testcasecontroller/tool_executor.py` | Add | `ToolExecutor.execute(context, request) -> ToolResult` checks the target and arguments. For a source edit, verify the approved file version and diff before applying it in the session copy. |
+| `testcasecontroller/runner.py` | Add | `Runner.run(context, attempt_id) -> AttemptResult` launches the ordinary CLI with the target Python and collects that attempt's logs, exit status and case results. |
+| `storymanager/rank/rank.py` | Reuse | The job passes its successful cases and results to `Rank.save(test_cases, test_results, output_dir)`, then calls `Rank.plot()` for the configured plots. |
+| `storymanager/session_store.py` | Add | Allocate record IDs and save each attempt's result and the intervening repair events. Reports call `get_attempt(session_id, attempt_id) -> AttemptResult` to retrieve that run's evidence. |
+
+For the [example source fix](#example-implementation), the controller presents the one-line diff in the terminal. After approval, the executor applies it to the session copy. The runner starts the same job with attempt-specific report and output paths (`--internal-report PATH` and `--internal-workspace PATH`). The child sets its workspace in memory. The session store retains the failed result, the edit event and the rerun result so the report can cite each one.
+
+In the child process, the job passes the case IDs to the observer as soon as the existing controller has built the plan.
 
 ```python
 self.testcase_controller.build_testcases(self.test_env, self.test_object)
