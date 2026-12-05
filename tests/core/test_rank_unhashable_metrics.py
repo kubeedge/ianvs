@@ -22,6 +22,7 @@ TypeError: unhashable type: 'dict'.
 import os
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -80,6 +81,21 @@ def test_rows_with_same_dict_metric_are_still_deduplicated(tmp_path):
     _rank(["all"]).save(cases, _results(*cases), output_dir=str(tmp_path))
 
     assert len(_selected(tmp_path)) == 1
+
+
+def test_large_arrays_that_differ_are_kept(tmp_path):
+    # str() of a big numpy array is abbreviated ("[0. 0. 0. ... 0. 0. 0.]"),
+    # so different arrays must not be compared by that text
+    cases = [_test_case(1, 0.0001), _test_case(2, 0.0001)]
+    first, second = np.zeros(2000), np.zeros(2000)
+    second[1000] = 1
+    results = {
+        1: ({"accuracy": 0.5, "per_sample": first}, "2026-12-05 10:00:00"),
+        2: ({"accuracy": 0.5, "per_sample": second}, "2026-12-05 10:00:00"),
+    }
+    _rank(["all"]).save(cases, results, output_dir=str(tmp_path))
+
+    assert len(_selected(tmp_path)) == 2
 
 
 def test_rows_that_differ_are_kept(tmp_path):

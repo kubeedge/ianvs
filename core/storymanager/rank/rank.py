@@ -194,6 +194,9 @@ class Rank:
 
     @staticmethod
     def _hashable(value):
+        if isinstance(value, np.ndarray):
+            # str() abbreviates large arrays, which would make different ones equal
+            value = value.tolist()
         return value if isinstance(value, Hashable) else str(value)
 
     def _get_selected(self, test_cases, test_results) -> pd.DataFrame:
