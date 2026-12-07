@@ -93,10 +93,11 @@ class Rank:
 
     @classmethod
     def _get_all_metric_names(cls, test_results) -> list:
-        metrics = set()
+        """Return unique metric names in first-seen result order."""
+        metrics = {}
         # pylint: disable=C0103
         for _, v in test_results.items():
-            metrics.update(v[0].keys())
+            metrics.update(v[0])
         return list(metrics)
 
     @classmethod
