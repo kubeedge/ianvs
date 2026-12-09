@@ -152,7 +152,7 @@ class JointInference(ParadigmBase):
         # Special call is required for hard example mining module
         # since it is instantiated within the job.
         mining_instance = getattr(job, "hard_example_mining_algorithm", None)
-        if mining_instance and hasattr(mining_instance, "cleanup"):
+        if mining_instance is not None and hasattr(mining_instance, "cleanup"):
             mining_instance.cleanup()
 
         del job
