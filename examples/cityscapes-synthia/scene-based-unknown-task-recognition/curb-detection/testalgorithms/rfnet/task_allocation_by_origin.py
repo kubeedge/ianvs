@@ -1,3 +1,4 @@
+import os
 from sedna.datasources import BaseDataSource
 from sedna.common.class_factory import ClassFactory, ClassType
 
@@ -52,7 +53,7 @@ class TaskAllocationByOrigin:
         for _x in samples.x:
             is_real = False
             for city in cities:
-                if city in _x[0]:
+                if city in os.path.basename(_x[0]):
                     is_real = True
                     sample_origins.append("real")
                     break

@@ -1,3 +1,4 @@
+import os
 from typing import List, Any, Tuple
 
 from sedna.datasources import BaseDataSource
@@ -61,7 +62,7 @@ class TaskDefinitionByOrigin:
         for i in range(samples.num_examples()):
             is_real = False
             for city in cities:
-                if city in x_data[i][0]:
+                if city in os.path.basename(x_data[i][0]):
                     is_real = True
                     real_df.x.append(x_data[i])
                     real_df.y.append(y_data[i])
