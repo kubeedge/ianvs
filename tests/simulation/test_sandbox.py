@@ -187,17 +187,22 @@ class JobAdministratorTest(unittest.TestCase):
                "2026-11-12T10:00:00.4Z stdout F \n")
         self.assertEqual(sja.cri_log_text(raw),
                          "epoch 1\nTraceback (most recent call last):\n\n")
+        self.assertEqual(sja.cri_log_text(""), "")
+        self.assertEqual(sja.cri_log_text("2026-11-12T10:00:00Z stdout F a\u2028b"),
+                         "a\u2028b\n")
 
     def test_save_logs(self):
+        raw = ("2026-11-12T10:00:00Z stdout P step 1\r\n"
+               "2026-11-12T10:00:01Z stdout F step 2\u2028done\n").encode("utf-8")
         with tempfile.TemporaryDirectory() as out:
             path = os.path.join(out, "sub", "sandbox.log")
             with mock.patch.object(sja, "_run", return_value=mock.Mock(
-                    stdout="2026-11-12T10:00:00Z stdout F hello\n")) as run:
+                    stdout=raw)) as run:
                 SimulationJobAdministrator.save_logs("c-edge0", "ianvs-x", path)
             self.assertIn("/var/log/pods/default_ianvs-x-*_*/testcase/*.log",
                           run.call_args[0][0][-1])
-            with open(path, encoding="utf-8") as file:
-                self.assertEqual(file.read(), "hello\n")
+            with open(path, encoding="utf-8", newline="") as file:
+                self.assertEqual(file.read(), "step 1\rstep 2\u2028done\n")
             # a missing log is not an error
             with mock.patch.object(sja, "_run", side_effect=RuntimeError("no such file")):
                 SimulationJobAdministrator.save_logs("c-edge0", "ianvs-y",

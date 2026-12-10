@@ -472,14 +472,13 @@ class SimulationJobAdministrator:
         best-effort, as the pod and its log are deleted with the job."""
         try:
             raw = _run(["docker", "exec", container, "sh", "-c",
-                        "cat " + POD_LOG_GLOB.format(job=job_name)],
-                       encoding="utf-8", errors="replace").stdout
+                        "cat " + POD_LOG_GLOB.format(job=job_name)]).stdout
         except RuntimeError as err:
             LOGGER.warning("could not save the log of simulation job %s: %s", job_name, err)
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as file:
-            file.write(cri_log_text(raw))
+        with open(path, "w", encoding="utf-8", newline="") as file:
+            file.write(cri_log_text(raw.decode("utf-8", errors="replace")))
 
     def delete_job(self, container, job_name):
         """delete the Job, its pod and the staged files; best-effort."""
@@ -500,7 +499,11 @@ def cri_log_text(raw):
     `<time> <stdout|stderr> <F|P> <text>` and P marks a line split across entries.
     """
     text = []
-    for line in raw.splitlines():
+    # CRI records end with LF; other line separators can be part of the payload.
+    records = raw.split("\n")
+    if not records[-1]:
+        records.pop()
+    for line in records:
         parts = line.split(" ", 3)
         if len(parts) == 4 and parts[1] in ("stdout", "stderr") and parts[2] in ("F", "P"):
             text.append(parts[3] + ("\n" if parts[2] == "F" else ""))
