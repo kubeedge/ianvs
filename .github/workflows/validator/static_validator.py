@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Mapping, Optional, Sequence
 
+from services.script_hooks import script_hook_command
+
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -117,6 +119,17 @@ def validate_example(repo_root: Path, example: Mapping[str, object]) -> ExampleR
         _check_path_exists(report, "dataset prepare script exists", repo_root, prepare_script)
     _check_prepare_env_contract(report, repo_root, example)
     _check_mock_runtime_contract(report, repo_root, example)
+    for key in ("dependency_install_script", "smoke_test_script"):
+        if example.get(key) is not None:
+            try:
+                script_hook_command(repo_root, example, key)
+            except ValueError as error:
+                _append_check(report, name=key, status=FAIL, message=str(error))
+            else:
+                _append_check(
+                    report, name=key, status=PASS,
+                    message="Python hook exists inside the repository.",
+                )
 
     files = _example_files(root)
     _check_yaml_syntax(report, files)

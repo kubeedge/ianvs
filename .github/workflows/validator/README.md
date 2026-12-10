@@ -163,6 +163,25 @@ coverage. See the authoritative
 [inventory rules](../../../docs/example_validator/validation_rules.md#inventory-rules)
 for the complete contract.
 
+### Compression example
+
+`llama_cpp_single_task_with_compression` is an active Python 3.11 target on
+the existing Ubuntu CPU dynamic-validation jobs. It uses optional inventory
+Python hooks for CPU-specific dependency installation and checks after the
+real benchmark run. Other targets retain their default pip and smoke commands.
+See the [example's automated validation instructions](../../../examples/llm-edge-benchmark-suite/single_task_bench_with_compression/README.md#automated-validation)
+for prerequisites, downloads, and the command to run locally.
+
+Offline regression tests for the hooks and compression evidence checks need
+only Python 3.11 and the validator requirements:
+
+```bash
+python -m unittest discover -s .github/workflows/validator/tests -v
+```
+
+These tests use synthetic outputs to exercise failures. They do not replace
+the real model run.
+
 ## Future Work
 
 These are design directions, not current validator capabilities:
