@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="210" viewBox="0 0 900 210" role="img" aria-labelledby="title desc">
+<title id="title">Agent configuration and controller objects from the Ianvs object model</title>
+<desc id="desc">The Test Environment Manager configures ModelClient from Agent Configuration. The Test Case includes a Test Object with an Algorithm Paradigm and numbered modules. The AgentController shown under Run Attempt uses ToolExecutor, SessionContext, and the same ModelClient. Pale blue indicates a module; yellow indicates an object.</desc>
+<defs xmlns="http://www.w3.org/2000/svg"><style>text{font:24px Arial,sans-serif;fill:#1d1d1a;text-anchor:middle;dominant-baseline:central}.module{fill:#d0f1fa}.object{fill:#ffc000}.edge{stroke:#d84047;stroke-width:1.45;fill:none}</style>
+<marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="11.4" refY="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 .7 11 6 0 11.3" fill="none" stroke="#d84047" stroke-width="1.35"/></marker></defs>
+<style>text{font-size:18.5px}#legend text{font-size:19.5px}</style>
+<rect width="900" height="210" fill="white"/>
+<g xmlns="http://www.w3.org/2000/svg" id="ENV" data-kind="module" aria-label="Test Environment Manager"><rect x="8" y="4" width="187" height="44" rx="0" class="module"/><text x="101.5" y="16.5">Test Environment</text><text x="101.5" y="35.5">Manager</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="MID" data-kind="module" aria-label="Test Case Controller"><rect x="205" y="4" width="687" height="44" rx="0" class="module"/><text x="548.5" y="26">Test Case Controller</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="envclient" data-kind="object" aria-label="ModelClient"><rect x="8" y="54" width="187" height="30" rx="6" class="object"/><text x="101.5" y="69">ModelClient</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="case" data-kind="object" aria-label="Test Case"><rect x="205" y="54" width="203" height="30" rx="6" class="object"/><text x="306.5" y="69">Test Case</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="attempt" data-kind="object" aria-label="Run Attempt"><rect x="422" y="54" width="470" height="30" rx="6" class="object"/><text x="657" y="69">Run Attempt</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="config" data-kind="object" aria-label="Agent Configuration"><rect x="8" y="90" width="187" height="68" rx="6" class="object"/><text x="101.5" y="114.5">Agent</text><text x="101.5" y="133.5">Configuration</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="testobject" data-kind="object" aria-label="Test Object"><rect x="205" y="90" width="203" height="32" rx="6" class="object"/><text x="306.5" y="106">Test Object</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="controller" data-kind="object" aria-label="AgentController"><rect x="422" y="90" width="470" height="32" rx="6" class="object"/><text x="657" y="106">AgentController</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="paradigm" data-kind="object" aria-label="Algorithm Paradigm"><rect x="205" y="128" width="203" height="32" rx="6" class="object"/><text x="306.5" y="144">Algorithm Paradigm</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="lx" data-kind="object" aria-label="ToolExecutor"><rect x="422" y="128" width="144" height="32" rx="6" class="object"/><text x="494" y="144">ToolExecutor</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="lk" data-kind="object" aria-label="SessionContext"><rect x="573" y="128" width="168" height="32" rx="6" class="object"/><text x="657" y="144">SessionContext</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="client" data-kind="object" aria-label="ModelClient"><rect x="748" y="128" width="144" height="32" rx="6" class="object"/><text x="820" y="144">ModelClient</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="module1" data-kind="object" aria-label="Module #1"><rect x="205" y="166" width="85" height="42" rx="6" class="object"/><text x="247.5" y="177.5">Module</text><text x="247.5" y="196.5">#1</text></g>
+<g xmlns="http://www.w3.org/2000/svg" id="modulem" data-kind="object" aria-label="Module #m"><rect x="323" y="166" width="85" height="42" rx="6" class="object"/><text x="365.5" y="177.5">Module</text><text x="365.5" y="196.5">#m</text></g>
+<text xmlns="http://www.w3.org/2000/svg" x="306.5" y="187" style="fill:#bc1515">…</text>
+<g xmlns="http://www.w3.org/2000/svg" id="legend"><rect x="422" y="170" width="470" height="37" fill="white" stroke="#1d1d1a" stroke-width="2"/><text x="438" y="188.5" style="text-anchor:start;font-weight:normal">Legend</text><rect class="module" x="540" y="174" width="147" height="29"/><text x="613.5" y="188.5">Module</text><rect class="object" x="699" y="174" width="177" height="29" rx="4"/><text x="787.5" y="188.5">Object</text></g>
+</svg>
