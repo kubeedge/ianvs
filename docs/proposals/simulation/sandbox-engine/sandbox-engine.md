@@ -2,7 +2,7 @@
 
 - **Tracking Issues:** [#8](https://github.com/kubeedge/ianvs/issues/8) (foundation for), [#307](https://github.com/kubeedge/ianvs/issues/307) (feature ledger), [#495](https://github.com/kubeedge/ianvs/issues/495) (core stability audit)
 - **Related Prior Work:** PR [#308](https://github.com/kubeedge/ianvs/pull/308), PR [#419](https://github.com/kubeedge/ianvs/pull/419), and the merged community Simulation proposal ([docs/proposals/simulation/simulation.md](https://github.com/kubeedge/ianvs/blob/main/docs/proposals/simulation/simulation.md))
-- **Status:** RFC / Design under SIG AI review
+- **Status:** Final. Accepted in [#908](https://github.com/kubeedge/ianvs/pull/908) and implemented in [#1012](https://github.com/kubeedge/ianvs/pull/1012), [#1041](https://github.com/kubeedge/ianvs/pull/1041), [#1043](https://github.com/kubeedge/ianvs/pull/1043) and [#1062](https://github.com/kubeedge/ianvs/pull/1062); notes marked "as built" record where the implementation differs from the design
 - **Scope note:** Per the SIG AI routine meeting discussion (June 2026), this proposal covers **only the Simulation Sandbox layer (Step 1)**. Parallel processing of test cases is explicitly **deferred to a future proposal (Step 2)** and is discussed here only as future work.
 
 ---
@@ -53,7 +53,7 @@ Four years of Ianvs, KubeEdge, and Sedna API evolution have broken parts of Zhan
 |---|---|---|
 | kind auto-install pinned to v0.17.0 | `simulation_system_admin.py` | Ianvs no longer downloads kind; it checks that kind is installed and stops with an installation link if not |
 | Sedna build URL uses `/master/` branch | `simulation_system_admin.py` | Change to `/main/` to match current Sedna repo (destroy already uses `/main/`) |
-| KubeEdge v1.8.0 / Sedna v0.4.3 | `simulation_system_admin.py` | Pin the KubeEdge default to v1.14.0, the newest version verified to deploy end-to-end. The Sedna all-in-one script installs KubeEdge with the `keadm` v1.9.1 built into its node image, which downloads `devices_v1alpha2_*` CRD files from the KubeEdge release branch; from release-1.16 on those files are replaced by `v1beta1` ones, so the download fails with a 404. The node image also runs Kubernetes 1.21, while recent KubeEdge releases such as v1.23 require Kubernetes 1.27 or later. Sedna resolves to latest via the all-in-one script at runtime |
+| KubeEdge v1.8.0 / Sedna v0.4.3 | `simulation_system_admin.py` | Pin the KubeEdge default to v1.14.0, the newest version verified to deploy end-to-end. The Sedna all-in-one script installs KubeEdge with the `keadm` v1.9.1 built into its node image, which downloads `devices_v1alpha2_*` CRD files from the KubeEdge release branch; from release-1.16 on those files are replaced by `v1beta1` ones, so the download fails with a 404. The node image also runs Kubernetes 1.21, while recent KubeEdge releases such as v1.23 require Kubernetes 1.27 or later. Sedna resolved to latest via the all-in-one script at runtime. Since the Sedna installer was upgraded in [kubeedge/sedna#513](https://github.com/kubeedge/sedna/pull/513) and [#515](https://github.com/kubeedge/sedna/pull/515), the defaults are KubeEdge v1.21.0 on Kubernetes v1.30.0 and Sedna v0.7.0 |
 | `check_host_docker()` logic error: `check=True` together with a `returncode` test made the install branch unreachable | `simulation_system_admin.py` | The auto-install was removed: Ianvs checks that Docker is installed and its daemon is reachable, and otherwise stops with a clear error and an installation link |
 | `check_host_kind()` same logic error | `simulation_system_admin.py` | Same approach as Docker: check that kind is installed and runs, and otherwise stop with an installation link |
 | `get_host_number_of_cpus()` fragile `lscpu` parsing | `simulation_system_admin.py` | Count the CPU cores the process may use (CPU affinity), capped by the container's CPU limit (cgroup); the memory check likewise reads `MemAvailable` and respects the container's memory limit |
@@ -77,9 +77,9 @@ This proposal **restores and extends** Zhang Yang's skeleton rather than discard
 
 - **Parallel execution of test cases** (Issue #8 implementation). This proposal builds the isolation foundation; the parallel scheduling design — including paradigm-specific schemes — is deferred to the Step 2 proposal (see §9 Future Work & Discussion).
 - **Modifying any algorithm paradigm internals** (all seven paradigm types). The sandbox wraps execution; it does not change how a paradigm trains or infers.
-- **Migrating existing examples.** Only 1–2 designated proof-of-concept examples will be validated in sandbox mode; all others remain on the default path.
+- **Migrating existing examples.** Only designated proof-of-concept examples are validated in sandbox mode (§6.7); all others remain on the default path.
 - **Replacing Docker/Kubernetes.** The cluster simulation layer builds *on* them, following the community's Kubernetes-native direction.
-- **Scalability** (simulating as many nodes as one host can hold, or spreading nodes across hosts). Deferred to a later term per mentor guidance; see §9.5.
+- **Scalability** (simulating as many nodes as one host can hold, or spreading nodes across hosts). Out of scope per mentor guidance; see §9.5.
 
 ## 5. Proposal Overview
 
@@ -87,13 +87,13 @@ We propose implementing the **Ianvs Simulation Sandbox** as a new, optional exec
 
 | Mechanism | Target user | What it provides |
 |---|---|---|
-| Local K8s cluster via `kind` + KubeEdge `edgecore`, following the merged Simulation proposal (Simulation System/Job Administrator + in-cluster Simulation Job Controller with ConfigMap list-watch) and Sedna all-in-one scripts. Built on Zhang Yang's existing `simulation_system_admin` code (PR #39, merged Oct 2022) | Contributors benchmarking true edge-cloud topology | Multi-node cloud/edge simulation, network condition emulation, container-level metrics |
+| Local K8s cluster via `kind` + KubeEdge `edgecore`, following the merged Simulation proposal (Simulation System/Job Administrator; as built, results return in the job pod's termination message instead of a ConfigMap, §6.8B) and Sedna all-in-one scripts. Built on Zhang Yang's existing `simulation_system_admin` code (PR #39, merged Oct 2022) | Contributors benchmarking true edge-cloud topology | Multi-node cloud/edge simulation, network condition emulation, container-level metrics |
 
 This proposal realizes the architecture's original Simulation Controller in a Kubernetes-native way, reusing the design lineage the community already reviewed and supported. The container-native isolation covers both local single-machine simulation and full cluster topology, providing richer system metrics than subprocess monitoring.
 
-### 5.1 Research deliverable (first milestone)
+### 5.1 Isolation techniques considered
 
-In line with reviewer guidance that this feature requires comprehensive research before code, **the first deliverable of this project is a Sandbox Techniques Design Document**, comparing candidate isolation techniques against Ianvs requirements:
+In line with reviewer guidance that this feature required research before code, the design weighed candidate isolation techniques against Ianvs requirements:
 
 - `venv` / `uv` transient environments (speed, offline cache, cross-platform behavior)
 - Subprocess isolation + `prlimit`/cgroups v2 resource bounding (Linux), with graceful degradation via `psutil` on macOS/Windows
@@ -101,7 +101,7 @@ In line with reviewer guidance that this feature requires comprehensive research
 - Analysis of why the prior container-in-container approach (root privileges required, large memory floor per container, difficult laptop setup) was not completed despite being proposed and partially designed — and how this proposal avoids those constraints via `kind`-based local simulation, with lightweight subprocess isolation deferred to future work (§9.4)
 - Interaction analysis with all 7 algorithm paradigm types: what state each paradigm reads/writes (datasets, model checkpoints, knowledge base for lifelong learning), confirming the sandbox boundary wraps a full test case and therefore requires **no paradigm modification**
 
-This document will be submitted to SIG AI for review before implementation milestones begin.
+The comparison led to the `kind`-based cluster simulation of §6, with lightweight subprocess isolation left to future work (§9.4).
 
 ## 6. Design Details
 
@@ -113,11 +113,11 @@ This document will be submitted to SIG AI for review before implementation miles
 
 The cluster simulation layer builds directly on Zhang Yang's existing implementation (PR #39, merged Oct 2022) rather than starting from scratch. The core cluster provisioning infrastructure (`SimulationSystemAdmin`, Sedna all-in-one integration, `benchmarkingjob.py` hooks) already exists in `core/testcasecontroller/simulation_system_admin/`. This proposal restores and extends it in two stages:
 
-**Stage 1 — Restoration (#1012):** Fix the seven known breakages identified in §2 and verify that `build_simulation_environment()` deploys and tears down successfully with KubeEdge v1.14.0, the newest version verified with the Sedna all-in-one installer (§2).
+**Stage 1 — Restoration (#1012):** Fix the seven known breakages identified in §2 and verify that `build_simulation_environment()` deploys and tears down successfully with KubeEdge v1.14.0, the newest version the Sedna all-in-one installer could deploy at the time (§2); after the installer upgrade, with KubeEdge v1.21.0 on Kubernetes v1.30.0.
 
-**Stage 2 — Extension:** Implement the missing Simulation Job Administrator (Docker image building for algorithms, simulation job YAML generation, cluster deployment, ConfigMap list-watch for results) and integrate the System Metrics Profiler to report container-level CPU/memory stats through the StoryManager alongside algorithmic metrics.
+**Stage 2 — Extension:** Implement the missing Simulation Job Administrator (Docker image building for algorithms, simulation job YAML generation, cluster deployment, result collection) and integrate the System Metrics Profiler to report container-level CPU/memory stats through the StoryManager alongside algorithmic metrics.
 
-A local `kind` cluster is provisioned, KubeEdge `edgecore` registers with `cloudcore` via the standard Kubernetes API using the Sedna all-in-one scripts, and algorithms run as actual KubeEdge workloads on simulated edge nodes. Results return through a Kubernetes ConfigMap — exactly the pattern Zhang Yang's proposal specified and that the community already approved.
+A local `kind` cluster is provisioned, KubeEdge `edgecore` registers with `cloudcore` via the standard Kubernetes API using the Sedna all-in-one scripts, and algorithms run as actual KubeEdge workloads on simulated edge nodes. Zhang Yang's design returned results through a Kubernetes ConfigMap. As built, they return in the pod's termination message, which the node reports to the API server: pods on KubeEdge edge nodes cannot reach the API server themselves, so they cannot write a ConfigMap (§6.8B).
 
 > **Note:** The cluster simulation supports **local single-machine simulation** (all components — `cloudcore`, `edgecore`, and worker pods — run inside a `kind` cluster on one laptop or CI host, simulating multi-node cloud-edge topology without requiring actual distributed hardware), and is designed to extend later to **full distributed cluster deployment** (real KubeEdge nodes on separate machines, §9.5). The `kind`-based single-machine path is the primary PoC and development target for this proposal, making the worker-in-worker approach practical for any developer with a standard Linux host.
 
@@ -128,8 +128,8 @@ Execution follows the Simulation System/Job Administrator pattern established in
 1. `BenchmarkingJob.run()` calls `build_simulation_environment()` to provision the `kind`+KubeEdge cluster via the Sedna all-in-one script.
 2. For each test case, `SimulationController.run_sandboxed()` is called instead of `testcase.run()`.
 3. The test case is deployed as a Kubernetes Job scheduled onto a simulated edge node.
-4. `SimulationController` list-watches the job status via the Kubernetes API.
-5. On completion, the result ConfigMap is read and deserialised back into the `StoryManager` record.
+4. `SimulationController` watches the Job's pod through the Kubernetes API (`kubectl` in the control-plane container).
+5. On completion, the result in the pod's termination message is read into the `StoryManager` record, and the test case's output directory is copied back to the host workspace.
 6. After all test cases, `destroy_simulation_environment()` tears down the cluster.
 
 When `sandbox_profile` is absent, execution falls through to `testcase.run(workspace)` unchanged — the existing default path is untouched.
@@ -163,8 +163,8 @@ benchmarkingjob:
     cloud_number: 1
     edge_number: 2
     cluster_name: "ianvs-simulation"
-    kubeedge_version: "v1.14.0"
-    sedna_version: "latest"
+    kubeedge_version: "v1.21.0"
+    sedna_version: "v0.7.0"
 ```
 
 `network_bandwidth_mbps` (Mbit/s) and `network_latency_ms` (added round-trip delay in milliseconds) set the emulated network condition for the test case, applied with `tc`/`netem`. The run records this condition as `network_profile`, a label built from the two effective values in the form `<bandwidth>mbps-<latency>ms` (for example `50mbps-20ms`), so results measured under different network conditions are never compared by mistake. When either key is absent, the default in §6.11 applies.
@@ -177,7 +177,7 @@ The `System Metrics Profiler` samples container-level telemetry (container stats
 
 Metrics are grouped by what they depend on to be collected, not by when they'll be built.
 
-**Group A — needs only a per-test-case process or container boundary (no job-status list-watch or cluster network telemetry).** These are observed from outside the test-case process/container, through resource sampling, output folders or existing log lines. In this proposal that boundary is the test-case pod; on the default path all test cases share the Ianvs process, so per-test-case figures cannot be separated:
+**Group A — needs only a per-test-case process or container boundary (no job-status watching or cluster network telemetry).** These are observed from outside the test-case process/container, through resource sampling, output folders or existing log lines. In this proposal that boundary is the test-case pod; on the default path all test cases share the Ianvs process, so per-test-case figures cannot be separated:
 
 | Metric | Description | Source |
 |---|---|---|
@@ -197,11 +197,13 @@ Metrics are grouped by what they depend on to be collected, not by when they'll 
 
 GPU fields are reported as `N/A` on hosts without an NVIDIA GPU (including AMD/Intel GPUs, which NVML does not cover); `N/A` is a normal result, not an error, and does not fail the test case. Host-level sampling attributes GPU memory to the test-case process ID where the driver supports per-process queries; if it only exposes device-wide numbers, the result is marked `device_wide` so it isn't mistaken for a per-test-case figure when other processes share the GPU. NVML reports power only for the whole device, so `gpu_power_watts_avg` and `gpu_energy_joules` are always marked `device_wide`.
 
+As built ([#1043](https://github.com/kubeedge/ianvs/pull/1043)), the profiler samples the test-case pod's cgroup and network from its node. The simulation cluster has no GPUs (no NVIDIA device plugin), so the `gpu_*` fields report `N/A`. Per-phase `wall_time_s`, `gpu_utilization_per_container` and the federated data and exchange metrics below are not part of the implementation.
+
 Storage readings have two known limits. `io.stat` counts only I/O that reaches the block device, so data served from the page cache is not counted; a second run over the same dataset can show far lower `disk_read_bytes` than the first. Directory-size sampling can miss a short-lived peak between ticks, such as temporary files written and deleted within one interval.
 
-Per-round timing for federated learning is future work. That paradigm writes no per-round folder or log line, so timing its rounds would mean adding markers inside the paradigm, which this proposal does not do (§4).
+Per-round timing for federated learning is outside this proposal. That paradigm writes no per-round folder or log line, so timing its rounds would mean adding markers inside the paradigm, which this proposal does not do (§4).
 
-**Group B — requires the Simulation Job Administrator plus container/K8s telemetry.** These need job-status list-watch and cluster-level network visibility that don't exist without that plumbing:
+**Group B — requires the Simulation Job Administrator plus container/K8s telemetry.** These need job-status watching and cluster-level network visibility that don't exist without that plumbing:
 
 | Metric | Description | Source |
 |---|---|---|
@@ -219,7 +221,7 @@ Per-round timing for federated learning is future work. That paradigm writes no 
 | `fl_client_partition_samples` | number of training samples assigned to each client, reported per client plus min / max / mean, so uneven (non-IID) splits are visible | `num_samples` of each client update seen at the aggregation step |
 | `fl_round_update_payload_bytes` | bytes of model weights each client sends for aggregation in one round, plus bytes of the global weights sent back, reported per round | size of the client and global weights at the aggregation step |
 
-When each group is built follows the roadmap in §7 and may change; the grouping is by technical dependency.
+The grouping is by technical dependency.
 
 This directly addresses the system-metrics gap raised in the SIG AI review and complements existing algorithmic metrics on the leaderboard, for every paradigm rather than the previously-documented joint-inference/single-task-only PoC pair.
 
@@ -250,7 +252,7 @@ This glossary explains every metric in the tables above for readers new to Ianvs
 | `disk_read_bytes` / `disk_write_bytes` | Total data the test case read from and wrote to disk. | bytes |
 | `disk_read_mb_s_avg` / `disk_write_mb_s_avg` | Average disk read and write speed over the test case. | MB/s |
 | `model_artifact_size_mb` | Total size of the model files the test case saved. | MB |
-| `wall_time_s` (per phase) | How long each phase took, such as training vs inference, or each round. Applies to single-task, incremental, lifelong and federated class-incremental learning and joint inference; multi-edge inference is covered by the total, and federated learning is future work. | seconds |
+| `wall_time_s` (per phase) | How long each phase took, such as training vs inference, or each round. Applies to single-task, incremental, lifelong and federated class-incremental learning and joint inference; multi-edge inference is covered by the total, and federated learning is outside this proposal. | seconds |
 | `cpu_cores_used_avg` | Average number of CPU cores in use at the same time. | cores |
 | `memory_utilization_avg` | Average memory used, as a share of the memory quota. | fraction 0–1 |
 | `network_bandwidth_mbps_avg` / `network_bandwidth_mbps_peak` | Network traffic per second into and out of the test-case pod, on average and at the peak. | Mbit/s |
@@ -270,7 +272,7 @@ This glossary explains every metric in the tables above for readers new to Ianvs
 - **`fl_client_partition_samples`:** 10,000 samples split 4,000 / 3,000 / 2,000 / 1,000 across 4 clients give min 1,000, max 4,000 and mean 2,500.
 - **`fl_round_update_payload_bytes`:** a 25 MB model and 4 clients give 4 × 25 = 100 MB sent and 100 MB received, so 200 MB (209,715,200 bytes) per round.
 
-Worked examples for every metric will be included in the simulation README (§10.1).
+The simulation guide (§10.1) has the metric reference and links to this glossary and these worked examples.
 
 ### 6.5 Fault containment
 
@@ -290,26 +292,26 @@ A Linux host with Docker and `kind` available is required. The `check_host_envir
 | new `core/simulationcontroller/` | all new code, additive | none |
 | 30+ existing examples | **no file changes** | continue on default path |
 
-Validation plan: (1) full default-path regression on representative examples per paradigm to prove byte-identical behavior; (2) sandbox-mode PoC on **two designated examples** — `cloud-edge-collaborative-inference-for-llm` (joint inference paradigm; validates dependency isolation for heavy LLM workloads and produces performance-wise metrics including query latency and token throughput — the motivating case for the sandbox) and `pcb-aoi/incremental_learning_bench` (incremental learning paradigm; validates sandbox boundary preservation across sequential training rounds with per-round performance metrics). Default-path regression includes `pcb-aoi/singletask_learning_bench` to verify zero impact on existing examples.
+Validation plan: (1) full default-path regression on representative examples per paradigm to prove byte-identical behavior; (2) sandbox-mode PoC on **two designated examples** — `cloud-edge-collaborative-inference-for-llm` (joint inference paradigm; validates dependency isolation for heavy LLM workloads and produces performance-wise metrics including query latency and token throughput — the motivating case for the sandbox) and `pcb-aoi/incremental_learning_bench` (incremental learning paradigm; validates sandbox boundary preservation across sequential training rounds with per-round performance metrics). Default-path regression includes `pcb-aoi/singletask_learning_bench` to verify zero impact on existing examples. As built, the default path is unchanged except for the order of the leaderboard columns (§6.10), and the sandbox PoCs are `pcb-aoi/singletask_learning_bench` (single-task learning) and `cityscapes-synthia/lifelong_learning_bench/curb-detection` (lifelong learning): `pcb-aoi/incremental_learning_bench` fails on the host too, and the LLM joint inference example needs a GPU, which the simulation cluster does not have. In November 2026 no example of the incremental, federated, federated class-incremental, joint inference or multi-edge inference paradigms ran unchanged from `main`: they fail on the host too, or need a GPU or cloud LLM API keys. Fixing examples is outside this proposal (§4); an example runs in the sandbox once it runs on the host and its needs fit the simulated device. The simulation guide lists the examples that run (§10.1), and [#194](https://github.com/kubeedge/ianvs/issues/194) tracks every example (§9.6).
 
 ### 6.8 Execution Contract
 
 #### A. Entrypoint
 
-The sandbox branch is inserted at `TestCaseController.run_testcases(workspace)` in `core/testcasecontroller/testcasecontroller.py` (line 46). Today, line 54 calls `testcase.run(workspace)` for every test case unconditionally. The `sandbox_profile` config is passed as an optional parameter to `run_testcases()`; if present, `SimulationController.run_sandboxed(testcase, workspace, sandbox_profile)` is called in place of `testcase.run(workspace)`. If absent, `testcase.run(workspace)` is called unchanged.
+The sandbox branch is inserted in `TestCaseController.run_testcases()` in `core/testcasecontroller/testcasecontroller.py`, which called `testcase.run(workspace)` for every test case unconditionally. When `sandbox_profile` is present, `BenchmarkingJob` passes a `SimulationController` built from it as an optional parameter, and `run_testcases()` calls `simulation_controller.run_sandboxed(testcase, workspace)` in place of `testcase.run(workspace)`. When it is absent, `testcase.run(workspace)` is called unchanged.
 
 ```
 BenchmarkingJob.run()                           # core/cmd/obj/benchmarkingjob.py
-  └── TestCaseController.run_testcases()        # core/testcasecontroller/testcasecontroller.py:46
+  └── TestCaseController.run_testcases()        # core/testcasecontroller/testcasecontroller.py
         ├── [sandbox_profile absent — default]
-        │     └── testcase.run(workspace)       # existing path, line 54, unchanged
+        │     └── testcase.run(workspace)       # existing path, unchanged
         └── [sandbox_profile present — opt-in]
-              └── SimulationController.run_sandboxed(testcase, workspace, sandbox_profile)
+              └── SimulationController.run_sandboxed(testcase, workspace)
 ```
 
 `BenchmarkingJob.__init__()` already holds `self.simulation` (Zhang Yang's cluster config, parsed from the `simulation:` YAML key by `_parse_simulation_config()`). The new `sandbox_profile` is a separate field parsed from the `sandbox_profile:` YAML key — the two configs coexist and serve different purposes.
 
-On `main`, `run_testcases()` raises `RuntimeError` on any testcase failure (line 56), stopping the whole job. #1012 already contains Python exceptions so the remaining test cases still run, but an out-of-memory kill still stops the whole job, because all test cases share one process. The sandbox converts every failure class, including OOM kills, into a structured result returned to `Rank.save()`, so the job always continues to the next test case.
+Before #1012, `run_testcases()` raised `RuntimeError` on any test case failure, stopping the whole job. #1012 contains Python exceptions so the remaining test cases still run, but on the default path an out-of-memory kill still stops the whole job, because all test cases share one process. The sandbox converts every failure class, including OOM kills, into a structured result returned to `Rank.save()`, so the job always continues to the next test case.
 
 #### B. Execution Contract (cluster path)
 
@@ -317,15 +319,15 @@ When `sandbox_profile` is present, `SimulationController` delegates to the resto
 
 ① `BenchmarkingJob.run()` detects `sandbox_profile` is present and calls `build_simulation_environment(self.simulation)` to bring up the kind+KubeEdge cluster (unchanged from Zhang Yang's path).
 
-② `SimulationController.run_sandboxed(testcase, workspace, sandbox_profile)` is called instead of `testcase.run(workspace)`.
+② `SimulationController.run_sandboxed(testcase, workspace)` is called instead of `testcase.run(workspace)`.
 
-③ The algorithm under test is built into a container image (Stage 2, §7). Its test-env and algorithm configs are passed in a Kubernetes ConfigMap; because a ConfigMap is limited to 1 MiB, datasets and model files are not put in it, and how they and the workspace are mounted into the simulated edge nodes is part of the Stage 2 design.
+③ The Ianvs core and the algorithm's requirements are built into a container image, which is imported into the node's containerd, so no registry is needed. The test case's configs, the paths they reference and its dataset are copied onto the node once per run and mounted into the pod at their host paths. (Zhang Yang's design passed the configs in a ConfigMap, which is limited to 1 MiB and leaves the datasets out.)
 
-④ A Kubernetes Job is created with a node selector for a simulated edge node; `SimulationController` list-watches the Job's status via the Kubernetes API.
+④ A Kubernetes Job is created with a node selector for a simulated edge node and the memory and CPU limits of the device; `SimulationController` watches the Job's pod through the Kubernetes API. On the node, swap is turned off for the pods, so a memory limit holds; edge pods get NAT to outside the cluster, which the edge CNI config of the Sedna installer leaves out, so a test case can download pretrained weights; and the pod gets a memory-backed `/dev/shm` of half the device memory, as on a Linux device.
 
-⑤ The Job's pod runs the test case on the edge node and writes its metric results to a result ConfigMap.
+⑤ The Job's pod runs the test case on the edge node and writes its metric results to its termination message, which the edge node reports to the API server. Pods on KubeEdge edge nodes cannot reach the API server themselves, so the termination message replaces the result ConfigMap of the original design.
 
-⑥ `SimulationController` reads the result ConfigMap and deserialises the JSON payload:
+⑥ `SimulationController` reads the termination message and deserialises the JSON payload, which is also saved as `sandbox_result.json` in the test case's output directory:
 
 ```json
 {
@@ -341,13 +343,13 @@ When `sandbox_profile` is present, `SimulationController` delegates to the resto
 }
 ```
 
-⑦ On failure the ConfigMap carries `"status": "EXEC_FAILURE"` and a `stderr` field; `SimulationController` records the failure and continues to the next test case (same fault-containment semantics — job never crashes).
+⑦ On failure the payload carries `"status": "EXEC_FAILURE"` (or `OOM_FAILURE`, `TIMEOUT`) and an `error` field; `SimulationController` records the failure and continues to the next test case (same fault-containment semantics — job never crashes).
 
 ⑧ `destroy_simulation_environment(self.simulation)` (the correctly spelled alias that #1012 adds for Zhang Yang's original `destory_simulation_enviroment`) tears down the cluster after all test cases finish.
 
 ⑨ The result dict is returned to `run_testcases()` and flows into `Rank.save()` unchanged — no leaderboard code needs to know about the sandbox.
 
-> **Scope note:** Steps ③–⑤ (Simulation Job Administrator — job-YAML generation, ConfigMap list-watch) are the unfinished component from Zhang Yang's OSPP term and are a committed deliverable in Weeks 7–10 of this proposal.
+> **Scope note:** Steps ③–⑤ (Simulation Job Administrator — image building, job-YAML generation, result collection) are the unfinished component from Zhang Yang's OSPP term; they are delivered in [#1041](https://github.com/kubeedge/ianvs/pull/1041).
 
 ### 6.9 User Flow
 
@@ -357,7 +359,7 @@ When `sandbox_profile` is present, `SimulationController` delegates to the resto
 
 **Step 1 — Add `sandbox_profile` and `simulation` to `benchmarkingjob.yaml`**
 
-No other file changes are needed. Both blocks are optional — removing them restores today's behavior exactly. The example below uses `examples/pcb-aoi/incremental_learning_bench/fault_detection/`; the output and leaderboard values that follow are illustrative.
+No other file changes are needed. Both blocks are optional — removing them restores today's behavior exactly. The example below uses `examples/pcb-aoi/incremental_learning_bench/fault_detection/`; the output and leaderboard values that follow are illustrative. The examples validated in the sandbox are listed in §6.7.
 
 ```yaml
 benchmarkingjob:
@@ -373,8 +375,8 @@ benchmarkingjob:
     cloud_number: 1
     edge_number: 2
     cluster_name: "pcb-aoi-sandbox-eval"
-    kubeedge_version: "v1.14.0"
-    sedna_version: "latest"
+    kubeedge_version: "v1.21.0"
+    sedna_version: "v0.7.0"
 ```
 
 **Step 2 — Run Ianvs (same command as today)**
@@ -417,15 +419,14 @@ Today an out-of-memory kill terminates the entire benchmarking job, because ever
 
 **Step 5 — Debugging**
 
-Pod logs and output artifacts are retained in the workspace per-testcase directory:
+Pod logs and output artifacts are copied back to the test case's directory in the workspace, as on the default path:
 
 ```
-$ ls workspace/pcb-aoi-sandbox-eval/sandbox_envs/heavy_model-0/
-output/    sandbox.log
+$ ls workspace/pcb-aoi-sandbox-eval/heavy_model/<test case id>/
+output/    sandbox.log    sandbox_result.json
 
-$ tail -5 workspace/pcb-aoi-sandbox-eval/sandbox_envs/heavy_model-0/sandbox.log
-...
-OOMKilled
+$ cat workspace/pcb-aoi-sandbox-eval/heavy_model/<test case id>/sandbox_result.json
+{"testcase_id": "...", "status": "OOM_FAILURE", "error": "OOM_FAILURE: the test case exceeded its memory limit of 4096 MiB; raise device_simulation max_memory_mb", ...}
 ```
 
 ### 6.10 Architecture & Code Structure
@@ -449,7 +450,7 @@ flowchart TB
         SC["SimulationController"]
         SBM["SandboxManager"]
         SJA["SimulationJobAdministrator"]
-        MP["MetricsProfiler"]
+        MP["SystemMetricsProfiler"]
     end
 
     BJ -- "run_testcases()" --> TCC
@@ -460,7 +461,7 @@ flowchart TB
     SSA -- "provision cluster" --> MB["kind + edgecore"]
     SBM --> SJA
     SJA -- "deploy Job" --> MB
-    MB -- "ConfigMap list-watch" --> MP
+    MB -- "pod status and termination message" --> MP
     MP -- "metrics dict" --> RK
 ```
 
@@ -475,9 +476,10 @@ core/
 │   ├── simulation_controller.py
 │   ├── sandbox_manager.py
 │   ├── simulation_job_administrator.py
-│   └── metrics_profiler.py
+│   ├── system_metrics_profiler.py
+│   └── runner.py                       (runs the test case inside the Job's pod)
 ├── testcasecontroller/
-│   ├── testcasecontroller.py           ← MODIFIED (add sandbox branch at line 54)
+│   ├── testcasecontroller.py           ← MODIFIED (sandbox branch in run_testcases())
 │   ├── simulation/                     ← EXISTING (Zhang Yang, PR #39)
 │   │   ├── __init__.py
 │   │   └── simulation.py
@@ -487,7 +489,7 @@ core/
 ├── cmd/obj/
 │   └── benchmarkingjob.py              ← MODIFIED (parse sandbox_profile key)
 └── storymanager/
-    └── rank/                           ← no changes needed (see note below)
+    └── rank/rank.py                    ← MODIFIED (status column for failed test cases, see note below)
 
 docs/proposals/simulation/
 └── sandbox-engine/
@@ -497,7 +499,7 @@ docs/guides/
 └── how-to-build-simulation-env.md      ← EXISTING (Zhang Yang simulation user guide, moved from examples/)
 ```
 
-> **Note on `core/storymanager/rank/rank.py`:** No modification to the rank module is required. Inside `_get_all()` (line 147), the call `row_data.update(test_result)` at line 163 means any key present in the test result dict — including `peak_memory_mb`, `wall_time_s`, and `oom_failure` — automatically appears as a leaderboard column. To surface system metrics in the leaderboard, users simply add the metric names to `selected_dataitem.metrics` in their YAML config.
+> **Note on `core/storymanager/rank/rank.py`:** System metrics need no change to the rank module. Inside `_get_all()`, the call `row_data.update(test_result)` means any key present in the test result dict — including `peak_memory_mb`, `wall_time_s`, and `oom_failure` — automatically appears as a leaderboard column. To surface system metrics in the leaderboard, users simply add the metric names to `selected_dataitem.metrics` in their YAML config. As built, `rank.py` changes only so that the columns keep the order of the results and the `status` of failed test cases is always shown (§6.5).
 
 ### 6.11 Resource Quota Simulation per Paradigm
 
@@ -513,7 +515,7 @@ Each of the seven paradigm types has distinct resource characteristics, so a sin
 | Joint inference (incl. LLM) | Memory-heavy; large foundation-model weights resident for inference | 4096 | 2 |
 | Multi-edge inference | Inference split across several edge devices; memory per edge depends on how the model is partitioned | 2048 | 2 |
 
-These defaults are starting estimates, not measured values. Once the profiler runs, its observed `peak_memory_mb` and CPU figures per paradigm are the evidence for adjusting them.
+These defaults are estimates. The PoCs measured more: the FPN model of `pcb-aoi/singletask_learning_bench` peaked at 4.8 GB, and RFNet of `curb-detection` with its four data loader workers at 5.5 GB, both above their paradigm defaults, so their PoC jobs set `device_simulation`.
 
 Defaults are applied field-by-field, not block-by-block: a user may specify only `max_cpu_cores` and still receive the paradigm default for `max_memory_mb`. An explicit `device_simulation` block always takes precedence over the paradigm default, and the network keys use flat defaults across all paradigms unless overridden — `network_bandwidth_mbps` 100 Mbit/s and `network_latency_ms` 0 ms (no added delay), giving `network_profile` `100mbps-0ms` — since network constraints are a deliberate test condition rather than a paradigm-intrinsic property.
 
@@ -523,21 +525,23 @@ If quota is exceeded, the same fault-containment path in §6.5 applies (`OOM_FAI
 
 | Weeks | Milestone | Deliverables |
 |---|---|---|
-| 1–2 | **Research & Design Doc** | Sandbox Techniques Design Document (§5.1): comparative study of isolation techniques, paradigm-interaction analysis, simulation sandbox interface spec; SIG AI review |
-| 3–6 | **Stage 1 — Restoration** | Fix the 7 breakages listed in §2 (#1012). Verify `build_simulation_environment()` deploys and tears down successfully on KubeEdge v1.14.0 (the newest version verified end-to-end; see §2) + Sedna. |
-| 7–10 | **Stage 2 — Simulation Job Administrator** | Docker image building for algorithms under test; job YAML generation from `testenv.yaml` + `algorithm.yaml`; cluster deployment via `kubectl`; ConfigMap list-watch for results. |
-| 11–12 | **System Metrics + PoC + Documentation** | System Metrics Profiler integration at container level. PoC validation: `pcb-aoi/incremental_learning_bench` running as KubeEdge workload on simulated cluster. User guide, configuration reference. |
+| 1–2 | **Research & Design** | Comparison of isolation techniques (§5.1), paradigm-interaction analysis, simulation sandbox interface spec; SIG AI review of this proposal ([#908](https://github.com/kubeedge/ianvs/pull/908)) |
+| 3–6 | **Stage 1 — Restoration** | Fix the 7 breakages listed in §2 (#1012). Verify `build_simulation_environment()` deploys and tears down successfully on KubeEdge v1.14.0 (the newest version verified end-to-end at the time; see §2) + Sedna; KubeEdge v1.21.0 after the installer upgrade (§2). |
+| 7–10 | **Stage 2 — Simulation Job Administrator** | Docker image building for algorithms under test; job YAML generation from `testenv.yaml` + `algorithm.yaml`; cluster deployment via `kubectl`; result collection (§6.8B). |
+| 11–12 | **System Metrics + PoC + Documentation** | System Metrics Profiler integration at container level. PoC validation: `pcb-aoi/incremental_learning_bench` running as KubeEdge workload on simulated cluster (as built: single-task and lifelong learning, §6.7). User guide, configuration reference. |
 
 ## 8. Comparison with prior approaches
 
-- **Container-in-container simulation (earlier exploration):** powerful but operationally heavy (root privileges, large memory floor, difficult laptop setup). This proposal's `kind`-based approach avoids these constraints — all components run inside standard containers on a single Linux host. Lightweight subprocess isolation is deferred to future work (§9.4) and may be reconsidered for environments where `kind` overhead is prohibitive.
+- **Container-in-container simulation (earlier exploration):** powerful but operationally heavy (root privileges, large memory floor, difficult laptop setup). This proposal's `kind`-based approach avoids these constraints — all components run inside standard containers on a single Linux host. Lightweight subprocess isolation is left to future work (§9.4).
 - **Direct parallel execution proposals (PRs #308 / #419):** valuable analyses of Issue #8, but reviewers required per-paradigm impact guarantees that cannot be provided while all test cases share one global state. This proposal supplies the missing isolation substrate those efforts depend on.
 
-## 9. Future Work & Discussion
+## 9. Future Work
+
+This section records research notes for work after this proposal; it does not change the design above.
 
 ### 9.1 Phase 2 — Paradigm-Aware Parallel Processing
 
-With the Simulation Sandbox providing environment isolation and resource accounting (Phase 1, this proposal), Phase 2 will propose parallel scheduling of independent test cases (Issue #8). The scheduling design must be paradigm-specific — some paradigms are parallel-safe, others are inherently sequential. Phase 2 will be submitted as a separate proposal after this sandbox foundation is reviewed and merged.
+With the Simulation Sandbox providing environment isolation and resource accounting (Phase 1, this proposal), parallel scheduling of independent test cases (Issue #8) is left to a separate Phase 2 proposal. The scheduling design must be paradigm-specific — some paradigms are parallel-safe, others are inherently sequential.
 
 ### 9.2 Parallel Processing Scheme per Paradigm — Research Notes
 
@@ -570,11 +574,11 @@ Future parallel scheduling should include dynamic worker count adjustment based 
 
 ### 9.4 Mode A — Lightweight Local Isolation (Future Work)
 
-A lightweight subprocess-based isolation mode using `uv`/`venv` transient environments with `prlimit`/cgroups resource bounding is deferred to future work. Following community discussion, this proposal's container-native isolation (the kind + KubeEdge cluster path) is preferred as it covers both local single-machine simulation and full cluster topology, providing richer system metrics (container CPU stats, OOMKilled pod status, memory limits) than subprocess monitoring. Mode A may be reconsidered for developer environments where Docker/`kind` overhead is prohibitive.
+A lightweight subprocess-based isolation mode using `uv`/`venv` transient environments with `prlimit`/cgroups resource bounding is deferred to future work. Following community discussion, this proposal's container-native isolation (the kind + KubeEdge cluster path) is preferred as it covers both local single-machine simulation and full cluster topology, providing richer system metrics (container CPU stats, OOMKilled pod status, memory limits) than subprocess monitoring.
 
 #### Mode A execution workflow (deferred)
 
-When Mode A is implemented, `BenchmarkingJob.run()` would provision a per-test-case `uv`/`venv` isolated subprocess with OS-level resource bounds:
+A Mode A implementation would have `BenchmarkingJob.run()` provision a per-test-case `uv`/`venv` isolated subprocess with OS-level resource bounds:
 
 ```mermaid
 sequenceDiagram
@@ -619,7 +623,7 @@ sandbox_profile:
 
 ### 9.5 Scalability: Simulating More Nodes per Host (Future Work)
 
-Per mentor guidance in the SIG AI discussions, scalability is deferred to a later term. Today the number of simulated nodes is limited by the Sedna all-in-one installer, not by the host: it allows at most 2 cloud workers and 3 edge nodes (`MAX_CLOUD_WORKER_NODES` and `MAX_EDGE_WORKER_NODES` in `all-in-one.sh`), and Ianvs validates the same limits (§2). Each cloud worker is a `kind` node and each edge node is a privileged Docker container running `edgecore`, so every simulated node uses host CPU and memory.
+Per mentor guidance in the SIG AI discussions, scalability is outside this proposal. Today the number of simulated nodes is limited by the Sedna all-in-one installer, not by the host: it allows at most 2 cloud workers and 3 edge nodes (`MAX_CLOUD_WORKER_NODES` and `MAX_EDGE_WORKER_NODES` in `all-in-one.sh`), and Ianvs validates the same limits (§2). Each cloud worker is a `kind` node and each edge node is a privileged Docker container running `edgecore`, so every simulated node uses host CPU and memory.
 
 A future scalability study would:
 
@@ -628,28 +632,33 @@ A future scalability study would:
 - find the largest node count a given host supports reliably, and turn it into guidance for users, such as nodes per GB of host memory;
 - look at spreading simulated nodes across several hosts for topologies larger than one machine can hold.
 
-## 10. Documentation Plan
+### 9.6 Example Validation in the Sandbox and Continuous Integration
 
-Three documents are planned. This section records the plan only: the documents are written later as the work progresses, using real results, and the order may change.
+At the end of the mentorship (November 2026), the SIG AI discussion set how the examples come into the sandbox:
 
-### 10.1 Simulation README
+- [#194](https://github.com/kubeedge/ianvs/issues/194) lists every example with whether it runs on the host and in the sandbox, and what blocks it.
+- An example restored in a later mentorship or contribution is run in the sandbox once it runs on the host, as the simulation guide describes (§10.1), and its result is recorded in #194. A failure that the sandbox causes is fixed in the sandbox.
 
-- **What:** a new README in the Ianvs repository that introduces the whole simulation feature to developers.
-- **Contents:** what the simulator is and who it is for; what works today and what is planned; a quick start that links to the existing guide `docs/guides/how-to-build-simulation-env.md`; the `simulation:` configuration reference; the system metrics with the metric glossary (§6.4) and a worked example for every metric; troubleshooting; and the roadmap.
-- **When:** within the mentorship term.
+Continuous integration is future work, for a separate pull request:
+
+- a workflow that runs the sandbox example in a simulation cluster on a GitHub-hosted runner for pull requests that change the simulator, and checks that its three test cases end as `SUCCESS`, `OOM_FAILURE` and `EXEC_FAILURE`. A change that breaks the sandbox, such as the second Sedna wheel added to `resources/third_party` in [#488](https://github.com/kubeedge/ianvs/pull/488), would then fail in the pull request that makes it.
+- the sandbox status of each example in the inventory of the example validator (`.github/workflows/validator/data/example_inventory.yaml`, [#1016](https://github.com/kubeedge/ianvs/pull/1016)), so that CI also runs the examples validated in the sandbox. A GitHub-hosted runner has 4 CPU cores, 16 GB of memory, no GPU, and no secrets for pull requests from forks, so examples that need a GPU, cloud LLM API keys or a dataset behind a login stay manual.
+
+The end-of-term review named parallel execution of test cases (Issue #8, §9.1), GPU metrics beyond NVIDIA's NVML (§6.4) and CI/CD integration as the next priorities.
+
+## 10. Documentation
+
+### 10.1 Simulation guide
+
+[`docs/guides/how-to-build-simulation-env.md`](../../../guides/how-to-build-simulation-env.md) is the simulation README: what the simulator does, a quick start with the sandbox example (also on Windows with WSL 2), the simulation controller as built, the `simulation`, `sandbox_profile` and `device_simulation` configuration reference, how a test case runs in the sandbox, the system metrics with a link to the glossary and worked examples of §6.4, the examples that run in the sandbox and how to validate another one, and troubleshooting.
 
 ### 10.2 KubeEdge blog post
 
-- **What:** a technical post on the KubeEdge blog (kubeedge.io/blog) about benchmarking AI on a simulated edge-cloud cluster with Ianvs, and the system metrics this proposal adds.
-- **Status:** a work-in-progress pull request is open at kubeedge/website#890. It is filled in with real results, figures and screenshots as the work progresses.
-- **Outline:** results and pictures first; why system-level metrics matter; the test environment; how the simulation works; what was restored and how; results; system metrics and resource budgets; a short "try it yourself" that links to the README; limitations and next steps.
+A technical post on the KubeEdge blog about benchmarking AI on a simulated edge-cloud cluster with Ianvs, in [kubeedge/website#890](https://github.com/kubeedge/website/pull/890): why a simulator saves time and money, what the sandbox adds, who it is for, and how to try it.
 
-### 10.3 Linux Foundation mentorship blog
+### 10.3 LFX mentorship blog
 
-- **What:** a post about the LFX mentorship journey, published through the Linux Foundation.
-- **Contents:** how I got started; the project and why it matters; the problems met and how they were solved; what I learned; and what comes next.
-
-The README comes first, because both posts link to it. The two posts follow once real results exist, and material for them is collected along the way.
+A post about the LFX mentorship journey: how it started, the project and why it matters, the problems met and how they were solved, and what was learned.
 
 ## 11. References
 
