@@ -16,6 +16,7 @@
 
 import json
 import os
+import sys
 
 from core.common import utils
 from core.common.log import LOGGER
@@ -192,7 +193,8 @@ class SimulationController:
             metrics = self._result(terminated, output_dir, job["resources"])
         except JobFailure as err:
             err.metrics = self._system_metrics(profiler, terminated, output_dir,
-                                               oom=err.status == "OOM_FAILURE")
+                                               oom=err.status == "OOM_FAILURE",
+                                               wall_time=err.metrics.get("wall_time_s"))
             self._record_failure(testcase.id, output_dir, err)
             raise
         return {**metrics, "status": "SUCCESS", **self._system_metrics(
@@ -321,5 +323,9 @@ class SimulationController:
         result = SimulationController._parse_result(terminated, output_dir)
         if terminated.get("exitCode") != 0 or result.get("status") != "SUCCESS":
             error = result.get("error") or message.strip()[-1000:] or reason
-            raise JobFailure("EXEC_FAILURE", error)
+            failure = JobFailure("EXEC_FAILURE", error)
+            reported = result.get("wall_time_s")
+            if type(reported) in (int, float) and 0 <= reported <= sys.float_info.max:
+                failure.metrics["wall_time_s"] = reported
+            raise failure
         return result["metrics"]
