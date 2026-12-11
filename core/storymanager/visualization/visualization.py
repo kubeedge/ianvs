@@ -30,18 +30,21 @@ def draw_heatmap_picture(output, title, matrix):
     """
     draw heatmap for results
     """
-    plt.figure(figsize=(10, 8), dpi=80)
-    plt.imshow(matrix, cmap='bwr', extent=(0.5, len(matrix)+0.5, 0.5, len(matrix)+0.5),
-                    origin='lower')
-    plt.xticks(fontsize=15)
-    plt.yticks(fontsize=15)
-    plt.xlabel('task round', fontsize=15)
-    plt.ylabel('task', fontsize=15)
-    plt.title(title, fontsize=15)
-    plt.colorbar(format='%.2f')
-    output_dir = os.path.join(output, f"output/{title}-heatmap.png")
-    plt.savefig(output_dir)
-    plt.show()
+    figure = plt.figure(figsize=(10, 8), dpi=80)
+    try:
+        plt.imshow(matrix, cmap='bwr', extent=(0.5, len(matrix)+0.5, 0.5, len(matrix)+0.5),
+                        origin='lower')
+        plt.xticks(fontsize=15)
+        plt.yticks(fontsize=15)
+        plt.xlabel('task round', fontsize=15)
+        plt.ylabel('task', fontsize=15)
+        plt.title(title, fontsize=15)
+        plt.colorbar(format='%.2f')
+        output_dir = os.path.join(output, f"output/{title}-heatmap.png")
+        plt.savefig(output_dir)
+        plt.show()
+    finally:
+        plt.close(figure)
 
 def get_visualization_func(mode):
     """ get visualization func """
