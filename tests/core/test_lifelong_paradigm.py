@@ -25,11 +25,16 @@ Change tests fail on the unmodified code and pass after S3.
 
 import os
 
+import numpy as np
 import pytest
+from sedna.algorithms.seen_task_learning.task_definition.task_definition import (
+    TaskDefinitionByDataAttr,
+)
 
 from core.testcasecontroller.algorithm.paradigm.lifelong_learning.lifelong_learning import (
     LifelongLearning,
 )
+from core.testenvmanager.dataset import Dataset
 
 
 class _RecordingJob:
@@ -159,3 +164,116 @@ def test_train_returns_the_cloud_task_index(tmp_path):
     index = paradigm._train("previous/index.pkl", object(), 1)  # pylint: disable=protected-access
 
     assert index == "cloud/index.pkl"
+
+
+# Image and table data, read by the real Dataset and Sedna's parsers
+
+
+class _DataJob(_InferenceJob):
+    """Also keeps the data it was given."""
+
+    def __init__(self):
+        super().__init__()
+        self.data = []
+
+    def train(self, train_dataset):
+        self.data.append(train_dataset)
+
+    def evaluate(self, data, **kwargs):
+        self.data.append(data)
+        return super().evaluate(data, **kwargs)
+
+    def inference_lifelong(self, data, **kwargs):
+        self.data.append(data)
+        return super().inference_lifelong(data, **kwargs)
+
+
+def _paradigm_with_dataset(tmp_path, job, label=""):
+    paradigm = _paradigm_with(tmp_path, job)
+    paradigm.dataset = Dataset.__new__(Dataset)
+    paradigm.dataset.label = label
+    return paradigm
+
+
+@pytest.fixture(name="image_index")
+def fixture_image_index(tmp_path):
+    lines = []
+    for name in ("a", "b", "c", "d"):
+        (tmp_path / f"{name}.png").write_bytes(name.encode())
+        lines.append(f"{tmp_path / name}.png {tmp_path / name}_label.png\n")
+    index = tmp_path / "index.txt"
+    index.write_text("".join(lines), encoding="utf-8")
+    return str(index)
+
+
+@pytest.fixture(name="table")
+def fixture_table(tmp_path):
+    path = tmp_path / "comfort.csv"
+    path.write_text("season,temperature,preference\n"
+                    "summer,27.5,0\n"
+                    "winter,19.0,2\n"
+                    "summer,26.0,1\n"
+                    "winter,20.5,2\n", encoding="utf-8")
+    return str(path)
+
+
+def test_unseen_images_are_saved_and_handed_on(tmp_path, image_index):
+    job = _DataJob()
+    paradigm = _paradigm_with_dataset(tmp_path, job)
+
+    results, unseen = paradigm._inference("edge/index.pkl", image_index, 2)  # pylint: disable=protected-access
+
+    assert results == [["pred"]] * 4
+    assert [data.x.tolist() for data in job.data] == [
+        [[f"{tmp_path / name}.png"]] for name in ("a", "b", "c", "d")]
+    # SampleRegonitionDefault calls the second half of a batch unseen.
+    assert isinstance(unseen.x, np.ndarray)
+    assert unseen.x.tolist() == [[f"{tmp_path / name}.png"] for name in ("c", "d")]
+    assert unseen.y.tolist() == [f"{tmp_path / name}_label.png" for name in ("c", "d")]
+    saved = tmp_path / "output/inference/unseen_task_samples/2"
+    assert sorted(os.listdir(saved)) == ["c.png", "d.png"]
+
+
+def test_inference_predicts_every_row_of_a_table(tmp_path, table):
+    job = _DataJob()
+    paradigm = _paradigm_with_dataset(tmp_path, job, label="preference")
+
+    results, _ = paradigm._inference("edge/index.pkl", table, 2)  # pylint: disable=protected-access
+
+    assert results == [["pred"]] * 4
+    assert [data.x.to_dict("records") for data in job.data] == [
+        [{"season": "summer", "temperature": 27.5}],
+        [{"season": "winter", "temperature": 19.0}],
+        [{"season": "summer", "temperature": 26.0}],
+        [{"season": "winter", "temperature": 20.5}],
+    ]
+
+
+def test_unseen_rows_stay_a_table_that_sedna_can_split_into_tasks(tmp_path, table):
+    paradigm = _paradigm_with_dataset(tmp_path, _DataJob(), label="preference")
+
+    _, unseen = paradigm._inference("edge/index.pkl", table, 2)  # pylint: disable=protected-access
+
+    assert unseen.x.to_dict("records") == [
+        {"season": "summer", "temperature": 26.0}, {"season": "winter", "temperature": 20.5}]
+    assert unseen.y.tolist() == [1, 2]
+    # A row has no files to save.
+    assert os.listdir(tmp_path / "output/inference/unseen_task_samples/2") == []
+    tasks, _, _ = TaskDefinitionByDataAttr(attribute=["season"])(unseen)
+    assert [(task.entry, task.samples.y.tolist()) for task in tasks] == [
+        ("summer", [1]), ("winter", [2])]
+
+
+@pytest.mark.parametrize("step", ["_train", "_eval"])
+def test_train_and_eval_read_a_table_with_its_label(tmp_path, monkeypatch, table, step):
+    monkeypatch.setattr(
+        "core.testcasecontroller.algorithm.paradigm.lifelong_learning."
+        "lifelong_learning.get_metric_func", lambda metric: ("accuracy", None))
+    job = _DataJob()
+    paradigm = _paradigm_with_dataset(tmp_path, job, label="preference")
+
+    getattr(paradigm, step)("cloud/index.pkl", table, 1)
+
+    data, = job.data
+    assert list(data.x.columns) == ["season", "temperature"]
+    assert data.y.tolist() == [0, 2, 1, 2]
