@@ -1,4 +1,5 @@
 # using_finetune.py
+import functools
 import os
 import socket
 from datetime import timedelta
@@ -9,16 +10,27 @@ import torch
 import torch.distributed as dist
 from torch.multiprocessing import spawn
 
+from peft import prepare_model_for_kbit_training
+import vla_component.vlaScripts.finetune as vla_finetune
 from vla_component.vlaScripts.finetune import FinetuneConfig, finetune
 
 __all__ = ["build_cfg", "run_finetune"]
 
+# With use_quantization=True, vla_component calls prepare_model_for_kbit_training(vla),
+# which turns on reentrant gradient checkpointing. vla_component always wraps the model
+# in DDP, and DDP fails on the first backward pass with "Expected to mark a variable
+# ready only once". Non-reentrant checkpointing works with DDP, so use that instead.
+vla_finetune.prepare_model_for_kbit_training = functools.partial(
+    prepare_model_for_kbit_training,
+    gradient_checkpointing_kwargs={"use_reentrant": False},
+)
+
 def build_cfg(
-    vla_path: str = "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/model/models--openvla--openvla-7b",
-    data_root_dir: str = "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/data/openvla/modified_libero_rlds",
+    vla_path: str = "openvla/openvla-7b",
+    data_root_dir: str = "./modified_libero_rlds",
     dataset_name: str = "libero_10_no_noops",
-    run_root_dir: str = "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/model/finetune_model",
-    adapter_tmp_dir: str = "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/model/adapter",
+    run_root_dir: str = "./workspace/vla_finetune/runs",
+    adapter_tmp_dir: str = "./workspace/vla_finetune/adapter-tmp",
     batch_size: int = 8,
     max_steps: int = 400,
     save_steps: int = 400,
@@ -104,7 +116,7 @@ def run_finetune(
     env: Optional[Mapping[str, str]] = None,
     init_single_process_pg: bool = False,
     **cfg_overrides,
-) -> None:
+) -> str:
     """
         Unified Launcher: Supports both single and multi-GPU training; accepts either a config object or keyword overrides.
         Typical usage:
@@ -157,7 +169,7 @@ def run_finetune(
             exp_id += "--image_aug"
 
         # Start =>> Build Directories
-        run_dir = cfg.run_root_dir / exp_id
+        run_dir = str(cfg.run_root_dir / exp_id)
         spawn(
             _worker,
             nprocs=nproc_per_node,

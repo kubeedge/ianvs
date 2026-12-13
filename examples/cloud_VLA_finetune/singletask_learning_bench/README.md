@@ -9,14 +9,15 @@
 - [Quick Start Guide](#quick-start-guide)
   - [Required Resources](#required-resources)
   - [Detailed Setup Guide](#detailed-setup-guide)
-    - [Step 1: VLA Installation](#step-1-vla-installation)
+    - [Step 1: Environment](#step-1-environment)
     - [Step 2: Ianvs Preparation](#step-2-ianvs-preparation)
     - [Step 3: VLA Clone](#step-3-vla-clone)
-    - [Step 4: Dataset and Model Preparation](#step-4-dataset-and-model-preparation)
+    - [Step 4: LIBERO Simulator](#step-4-libero-simulator)
+    - [Step 5: Dataset and Model Preparation](#step-5-dataset-and-model-preparation)
       - [Dataset Configuration](#dataset-configuration)
       - [Base Model Configuration](#base-model-configuration)
-      - [Data Ratio Strategy Configuration](#data-ratio-strategy-configuration)
-    - [Step 3: Run Ianvs](#step-3-run-ianvs)
+      - [Running on a smaller GPU](#running-on-a-smaller-gpu)
+    - [Step 6: Run Ianvs](#step-6-run-ianvs)
     - [Results](#results)
 - [Discussion](#discussion)
 - [Future](#future)
@@ -159,8 +160,9 @@ cloud_VLA_finetune
     |       ├── finetuning.py
     |       ├── vla_algorithm.yaml
     └── testenv
-            ├── acc.py
-            └── testenv.yaml 
+            ├── test.py
+            ├── test_data.txt
+            └── testenv.yaml
 ```
 
 ## Quick Start Guide
@@ -172,124 +174,106 @@ Before using this example, you need to have the device ready:
 
 - 8 CPUs or more
 
-- 1 GPU with at least 48GB of memory (for OpenVLA-7B training and inference)
+- 1 GPU with at least 24GB of memory and bf16 support (Ampere or newer). The default config
+  (batch size 1) was run end to end on a 24 GB NVIDIA L4; larger batch sizes need a 48 GB GPU
 
-- 48GB+ free memory
+- 32GB+ RAM (merging the LoRA weights after training loads the full model in CPU memory)
 
 - 100GB+ free disk space (for models, datasets, and training artifacts)
 
 - Internet connection for GitHub, PyPI, HuggingFace, etc
 
-- Python 3.8+ environment
+- Python 3.10 environment
 
 ### Detailed Setup Guide
 
-#### Step 1: VLA Installation
+The steps below were tested on Ubuntu with Python 3.10 and CUDA 12.1. OpenVLA needs
+`transformers==4.40.1` and `torch==2.2.0`, so this example does not run on Python 3.8.
+
+#### Step 1: Environment
 
 ```bash
-# Clone LIBERO Repo
-git clone https://github.com/Lifelong-Robot-Learning/LIBERO.git
-cd LIBERO
+sudo apt-get update
+# OpenGL for the LIBERO/MuJoCo renderer and OpenCV
+# Ubuntu 24.04 and later (on 20.04 and earlier the package is libgl1-mesa-glx)
+sudo apt-get install -y libglx-mesa0 libegl1
 
-# Create a new conda environment with Python 3.8.13
-conda create -n ianvs-experiment python=3.8.13
-
-# Activate our environment
-conda activate ianvs-experiment
-
-# Install dependencies for LIBERO
-pip install -r requirements.txt
-
-# Install PyTorch with CUDA 11.3
-pip install torch==1.11.0+cu113 torchvision==0.12.0+cu113 torchaudio==0.11.0 --extra-index-url https://download.pytorch.org/whl/cu113
-
-# Install the libero package
-pip install -e .
+conda create -n ianvs-vla python=3.10 -y
+conda activate ianvs-vla
 ```
 
 #### Step 2: Ianvs Preparation
 
 ```bash
-sudo apt-get update
-
-# Install OpenGL/GLX library for GUI support (required for OpenCV and visualization tools)
-# For Ubuntu 20.04 and earlier versions:
-sudo apt-get install libgl1-mesa-glx -y
-
-# For Ubuntu 24.04 and later versions (libgl1-mesa-glx has been renamed):
-sudo apt-get install libglx-mesa0 -y
-
-# Note: If you're unsure about your Ubuntu version, you can check it with:
-# lsb_release -a
-# Then use the appropriate command above
-
-python -m pip install --upgrade pip
-
-# Clone Ianvs Repo
 git clone https://github.com/kubeedge/ianvs.git
 cd ianvs
-
-# Activate our environment
-conda activate ianvs-experiment
-
-python -m pip install ./examples/resources/third_party/*
-python -m pip install -r requirements.txt
-
-# Install ianvs
-python setup.py install
+python -m pip install ./resources/third_party/sedna-0.6.0.2-py3-none-any.whl
+python -m pip install -r ./examples/cloud_VLA_finetune/singletask_learning_bench/requirement.txt
+# vla_component loads OpenVLA with FlashAttention 2
+python -m pip install packaging ninja
+python -m pip install "flash-attn==2.5.5" --no-build-isolation
+python -m pip install -e .
 ```
 
-### Step 3: VLA Clone
+#### Step 3: VLA Clone
 
 ```bash
-# Clone vla component
+# vla_component holds the OpenVLA fine-tuning and LIBERO evaluation code used by this example
 cd ./examples/cloud_VLA_finetune/singletask_learning_bench/testalgorithms/vla_dataselect
-git clone git@github.com:jwq6766336/vla_component.git
+git clone https://github.com/jwq6766336/vla_component.git
+# the commit this example was tested with
+git -C vla_component checkout 9d0094699faad5e6e5a1a4a3f0b8fd49da6d7453
+cd -
 ```
-The vla_component module contains all the necessary code for fine-tuning our Vision-Language-Action (VLA) models and evaluating their performance. It provides the essential tools to adapt these models to specific tasks and assess their effectiveness.
 
-#### Step 4: Dataset and Model Preparation
+#### Step 4: LIBERO Simulator
+
+```bash
+git clone https://github.com/Lifelong-Robot-Learning/LIBERO.git ../LIBERO
+python -m pip install --no-deps -e ../LIBERO
+# LIBERO's editable install does not expose the `libero` package on every setuptools
+# version, so also put it on PYTHONPATH:
+export PYTHONPATH=$(realpath ../LIBERO):$PYTHONPATH
+# the first import asks where to keep LIBERO's config, answer N to use the defaults
+python -c "from libero.libero import benchmark"
+```
+
+Do not install `LIBERO/requirements.txt`, it pins `transformers==4.21.1` and `numpy==1.22.4`,
+which break OpenVLA.
+
+#### Step 5: Dataset and Model Preparation
 
 ##### Dataset Configuration
 
-Here, we provide the **LIBERO** dataset for testing, which is a benchmark of long-horizon, everyday tasks for robot learning in a simulated environment.
-
-1. Download LIBERO datasets in the LIBERO directory:
+Fine-tuning reads LIBERO demonstrations in **RLDS** format (the HDF5 files from
+`LIBERO/benchmark_scripts/download_libero_datasets.py` cannot be used). Download the
+suites you need from [openvla/modified_libero_rlds](https://huggingface.co/datasets/openvla/modified_libero_rlds),
+e.g. LIBERO-Object (about 2 GB per suite):
 
 ```bash
-# Download all four LIBERO datasets
-python benchmark_scripts/download_libero_datasets.py
-
-# Or download specific datasets (choose from libero_spatial, libero_object, libero_100, libero_goal)
-python benchmark_scripts/download_libero_datasets.py --datasets libero_spatial
-
-# Alternatively, download from HuggingFace
-python benchmark_scripts/download_libero_datasets.py --use-huggingface
-
-# Download specific dataset from HuggingFace
-python benchmark_scripts/download_libero_datasets.py --datasets libero_object --use-huggingface
+huggingface-cli download openvla/modified_libero_rlds --repo-type dataset \
+    --include "libero_object_no_noops/*" --local-dir ./dataset/modified_libero_rlds
 ```
-**Note**: The datasets will be stored under the `LIBERO` folder. The HuggingFace datasets are available at [https://huggingface.co/datasets/yifengzhu-hf/LIBERO-datasets](https://huggingface.co/datasets/yifengzhu-hf/LIBERO-datasets).
 
-Then, check the path of `train_data` and `test_data` in `examples/cloud_VLA_finetune/singletask_learning_bench/testenv/testenv.yaml`.
+Then set in `testalgorithms/vla_dataselect/vla_algorithm.yaml`:
+- `data_root_dir`: the folder you downloaded to (default `./dataset/modified_libero_rlds`)
+- `dataset_name`: the suite to fine-tune on, e.g. `libero_object_no_noops`
+- `task_suite_name`: the LIBERO suite to evaluate on, e.g. `libero_object`
 
-- If you created the dataset inside `LIBERO/` as mentioned earlier, then configure the relative path accordingly.
-
-- If your dataset is created in a different location, please use an absolute path, and using `~` to represent the home directory is not supported.
-
+Relative paths in the yaml files are relative to the `ianvs` folder you start `ianvs` from.
+`testenv/test_data.txt` is only a placeholder index: training data comes from
+`data_root_dir` and evaluation runs episodes in the simulator.
 
 ###### Dataset Details
 
-If you want to understand the dataset structure, please see the details below:
 ```
-.
-├── data
-│   ├── libero_object/
-│   ├── libero_spatial/
-│   ├── libero_goal/
-│   ├── libero_90/
-│   └── libero_10/
+modified_libero_rlds
+├── libero_spatial_no_noops/1.0.0/
+├── libero_object_no_noops/1.0.0/
+├── libero_goal_no_noops/1.0.0/
+└── libero_10_no_noops/1.0.0/
 ```
+
 The LIBERO dataset provides high-quality human teleoperation demonstrations for different task suites, each focusing on specific robotic manipulation challenges.
 
 ##### Base Model Configuration
@@ -305,15 +289,35 @@ In this project, we integrate OpenVLA-7B as our baseline VLA model within the Ku
 - **Training Data**: 970K robot manipulation episodes from Open X-Embodiment
 - **Fine-tuning**: Supports LoRA/Adapter for parameter-efficient adaptation
 
-#### Step 3: Run Ianvs
-Run the following command:
+`initial_model_url` in `vla_algorithm.yaml` is the model to fine-tune. It defaults to
+`openvla/openvla-7b`, which is downloaded from Hugging Face on first use (about 15 GB);
+a local directory works too. Fine-tuning writes a merged checkpoint (another 15 GB) under
+`run_root_dir`, and that checkpoint is what gets evaluated.
 
-```
-cd ianvs
-ianvs -f /examples/cloud_VLA_finetune/singletask_learning_bench/benchmarkingjob.yaml
+##### Running on a smaller GPU
+
+The default config fine-tunes in bf16 with batch size 1 and fits a 24 GB GPU. Merging the LoRA
+weights after training loads the full model in CPU memory (about 16 GB of RAM). With less, you can:
+- only evaluate a released checkpoint: set `skip_train: true`, `load_in_4bit: true` and point
+  `initial_model_url` at e.g. `openvla/openvla-7b-finetuned-libero-spatial` (with
+  `task_suite_name: libero_spatial`). This needs about 7 GB of GPU memory.
+- fine-tune in 4 bits with `use_quantization: true` (slower and less accurate). This was run on a
+  12 GB GPU with batch size 1; the LoRA merge after training still needs the RAM above.
+
+#### Step 6: Run Ianvs
+
+Run the following command from the `ianvs` folder:
+
+```bash
+ianvs -f ./examples/cloud_VLA_finetune/singletask_learning_bench/benchmarkingjob.yaml
 ```
 
-After the process finished, you will see output like this:
+After the process finished, you will see output like this.
+
+> The logs and results below are from the original author's runs on a 48 GB GPU cluster, so the
+> paths differ from yours. The mixed datasets in the results table (e.g.
+> `libero_spatial-1_object-1_no_noops`) were prepared separately: this example does not create
+> data mixtures yet, so only the single-suite rows can be reproduced as is.
 
 **train_procession:**
 
@@ -395,9 +399,9 @@ Success: True
 +------+----------------+----------+--------------------+------------------+------------------------------------+---------------------------+-------------------------------+---------------------+----------------------------------------
 -----------------------------------------------------------------------------------------------------------------------------------+
 ```
-Ianvs will output a `rank.csv` and `selected_rank.csv` in `ianvs/workspace`, which will record the test results of each test.
+Ianvs writes `all_rank.csv` and `selected_rank.csv` to `./workspace/cloud_VLA_finetune/benchmarkingjob/rank/`, which record the results of each test.
 
-You can modify the relevant model parameters in `/examples/cloud_VLA_finetune/singletask_learning_bench/testalgorithms/vla_dataselect/vla_algorithm.yaml`, conduct multiple tests, and compare the results of different configurations.
+You can modify the relevant model parameters in `./examples/cloud_VLA_finetune/singletask_learning_bench/testalgorithms/vla_dataselect/vla_algorithm.yaml`, conduct multiple tests, and compare the results of different configurations.
 
 **Key Observations:**
 - **basemodel-dataset_name**: Specifies the training dataset composition and mixing ratios
