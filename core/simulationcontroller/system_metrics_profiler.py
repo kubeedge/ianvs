@@ -50,7 +50,7 @@ _GPU_METRICS = ("gpu_utilization_avg", "gpu_utilization_max", "gpu_memory_peak_m
 # files a test case saves as models
 MODEL_FILE_SUFFIXES = (".pth", ".pt", ".ckpt", ".pb", ".h5", ".hdf5", ".onnx", ".pkl",
                        ".pickle", ".joblib", ".model", ".bin", ".safetensors", ".tflite",
-                       ".zip", ".npz", ".index", ".meta")
+                       ".zip", ".npz", ".index", ".meta", ".gguf")
 
 
 def network_profile(bandwidth_mbps, latency_ms):
