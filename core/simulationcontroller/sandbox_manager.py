@@ -14,9 +14,14 @@
 
 """Sandbox profile and per-test-case resource limits"""
 
+from core.common import utils
 from core.common.constant import ParadigmType
 from core.common.log import LOGGER
 from core.simulationcontroller.system_metrics_profiler import SYSTEM_METRIC_NAMES
+
+# the blocks of a benchmarking job that run its test cases in the sandbox; a sandbox config
+# file (ianvs -s) holds only these, so a job runs in the sandbox with its own files unchanged
+SANDBOX_CONFIG_BLOCKS = ("simulation", "sandbox_profile", "device_simulation")
 
 DEFAULT_BASE_IMAGE = "python:3.9-slim"
 DEFAULT_TIMEOUT_S = 3600
@@ -64,6 +69,36 @@ def _str_list(name, value):
     if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
         raise ValueError(f"sandbox_profile {name} ({value}) must be a list of paths.")
     return value
+
+
+def load_sandbox_config(config_file):
+    """
+    the blocks of a sandbox config file. They are added to a benchmarking job and replace
+    its blocks of the same name, so the job's own files run in the sandbox unchanged.
+
+    Parameters
+    ----------
+    config_file : string
+        a yaml file with a sandbox_profile block and, optionally, the simulation and
+        device_simulation blocks, written as in a benchmarking job.
+
+    Returns
+    -------
+    dict
+        the blocks of the file, by name.
+    """
+    if not utils.is_local_file(config_file):
+        raise RuntimeError(f"not found sandbox config file({config_file}) in local")
+    config = utils.yaml2dict(config_file) or {}
+    if not isinstance(config, dict):
+        raise ValueError(f"sandbox config file({config_file}) must be a yaml mapping.")
+    unknown = [key for key in config if key not in SANDBOX_CONFIG_BLOCKS]
+    if unknown:
+        raise ValueError(f"sandbox config file({config_file}) has unknown blocks {unknown}; "
+                         f"it holds only {', '.join(SANDBOX_CONFIG_BLOCKS)}.")
+    if "sandbox_profile" not in config:
+        raise ValueError(f"sandbox config file({config_file}) needs a sandbox_profile block.")
+    return config
 
 
 # pylint: disable=too-few-public-methods,too-many-instance-attributes

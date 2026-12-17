@@ -20,6 +20,7 @@ import argparse
 from core.common.log import LOGGER
 from core.common import utils
 from core.cmd.obj import BenchmarkingJob
+from core.simulationcontroller import load_sandbox_config
 from core.__version__ import __version__
 
 
@@ -33,7 +34,11 @@ def main():
             raise SystemExit(f"not found benchmarking config({config_file}) file in local")
 
         config = utils.yaml2dict(args.benchmarking_config_file)
-        job = BenchmarkingJob(config[str.lower(BenchmarkingJob.__name__)])
+        job_config = config[str.lower(BenchmarkingJob.__name__)]
+        if args.sandbox_config_file:
+            # the sandbox blocks run the job's own, unchanged files in the simulation sandbox
+            job_config = {**job_config, **load_sandbox_config(args.sandbox_config_file)}
+        job = BenchmarkingJob(job_config)
         job.run()
 
         LOGGER.info("benchmarkingjob runs successfully.")
@@ -51,6 +56,13 @@ def _generate_parser():
                         type=str,
                         help="run a benchmarking job, "
                              "and the benchmarking config file must be yaml/yml file.")
+
+    parser.add_argument("-s",
+                        "--sandbox_config_file",
+                        type=str,
+                        help="run the test cases of the benchmarking job in the simulation "
+                             "sandbox, with the simulation, sandbox_profile and "
+                             "device_simulation blocks of this yaml/yml file.")
 
     parser.add_argument('-v',
                         '--version',

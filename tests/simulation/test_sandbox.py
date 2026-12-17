@@ -12,7 +12,7 @@ from core.simulationcontroller import runner
 from core.simulationcontroller import simulation_controller as sc
 from core.simulationcontroller import simulation_job_administrator as sja
 from core.simulationcontroller import system_metrics_profiler as smp
-from core.simulationcontroller.sandbox_manager import SandboxProfile
+from core.simulationcontroller.sandbox_manager import SandboxProfile, load_sandbox_config
 from core.simulationcontroller.simulation_controller import (
     SimulationController, mount_paths, referenced_paths)
 from core.simulationcontroller.simulation_job_administrator import (
@@ -52,6 +52,52 @@ class SandboxProfileTest(unittest.TestCase):
         self.assertEqual(profile.network(), (50, 0))
         self.assertEqual(profile.system_metrics, ["peak_memory_mb", "wall_time_s"])
         self.assertEqual(SandboxProfile({"system_metrics": []}).system_metrics, [])
+
+
+def _write(folder, name, text):
+    path = os.path.join(folder, name)
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+    return path
+
+
+class SandboxConfigFileTest(unittest.TestCase):
+    def test_load(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = _write(folder, "sandbox.yaml", "simulation: {cloud_number: 1}\n"
+                                                  "sandbox_profile: {enabled: true}\n"
+                                                  "device_simulation: {max_cpu_cores: 2}\n")
+            self.assertEqual(load_sandbox_config(path),
+                             {"simulation": {"cloud_number": 1},
+                              "sandbox_profile": {"enabled": True},
+                              "device_simulation": {"max_cpu_cores": 2}})
+
+    def test_invalid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(RuntimeError):
+                load_sandbox_config(os.path.join(folder, "missing.yaml"))
+            # empty, not a mapping, a block of the job itself, no sandbox_profile
+            for text in ("", "- sandbox_profile\n",
+                         "sandbox_profile: {}\ntestenv: ./testenv.yaml\n",
+                         "simulation: {cloud_number: 1}\n"):
+                with self.assertRaises(ValueError, msg=text):
+                    load_sandbox_config(_write(folder, "sandbox.yaml", text))
+
+    def test_cli_adds_the_blocks_to_the_unchanged_job(self):
+        from core.cmd import benchmarking
+        with tempfile.TemporaryDirectory() as folder:
+            job = _write(folder, "job.yaml", "benchmarkingjob:\n  name: job\n"
+                                             "  sandbox_profile: {enabled: false}\n")
+            sandbox = _write(folder, "sandbox.yaml", "sandbox_profile: {enabled: true}\n"
+                                                     "simulation: {cloud_number: 1}\n")
+            with mock.patch("sys.argv", ["ianvs", "-f", job, "-s", sandbox]), \
+                    mock.patch.object(benchmarking, "BenchmarkingJob") as job_class:
+                job_class.__name__ = "BenchmarkingJob"
+                benchmarking.main()
+        # the file's blocks replace the job's blocks of the same name
+        job_class.assert_called_once_with({"name": "job", "sandbox_profile": {"enabled": True},
+                                           "simulation": {"cloud_number": 1}})
+        job_class.return_value.run.assert_called_once_with()
 
 
 class PathsTest(unittest.TestCase):
@@ -141,9 +187,11 @@ class JobAdministratorTest(unittest.TestCase):
         self.assertEqual(container["resources"]["limits"], {"memory": "1024Mi", "cpu": "2"})
         self.assertEqual(container["workingDir"], "/work")
         self.assertEqual([m["mountPath"] for m in container["volumeMounts"]],
-                         ["/data", "/ws/out"])
-        self.assertEqual([v["hostPath"]["path"] for v in spec["volumes"]],
+                         ["/data", "/ws/out", "/dev/shm"])
+        self.assertEqual([v["hostPath"]["path"] for v in spec["volumes"] if "hostPath" in v],
                          [f"{sja.INPUT_STAGE_ROOT}/data", f"{sja.NODE_STAGE_ROOT}/ianvs-x/ws/out"])
+        # /dev/shm: memory-backed, half of the memory limit
+        self.assertEqual(spec["volumes"][-1]["emptyDir"], {"medium": "Memory", "sizeLimit": "512Mi"})
 
     def test_build_image_with_wheel(self):
         dockerfiles = []
@@ -179,6 +227,21 @@ class JobAdministratorTest(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(tmp)),
                              ["README.md", "other-1.0-py3-none-any.whl",
                               "sedna-0.6.0.2-py3-none-any.whl"])
+
+    def test_enable_egress(self):
+        with mock.patch.object(sja.subprocess, "run", return_value=mock.Mock(
+                returncode=0, stdout="10.244.0.0/24\n", stderr="")) as run:
+            SimulationJobAdministrator.enable_egress("edge0")
+        cmd = run.call_args[0][0]
+        self.assertEqual(cmd[:5], ["docker", "exec", "edge0", "sh", "-c"])
+        self.assertIn(sja.EDGE_CNI_CONFIG, cmd[-1])
+        self.assertIn("MASQUERADE", cmd[-1])
+        # a node without the edge CNI config (a cloud worker) is left alone, quietly;
+        # another failure only warns: the test cases still run
+        for code in (3, 1):
+            with mock.patch.object(sja.subprocess, "run", return_value=mock.Mock(
+                    returncode=code, stdout="", stderr="")):
+                SimulationJobAdministrator.enable_egress("worker")
 
     def test_cri_log_text(self):
         raw = ("2026-11-12T10:00:00.1Z stdout F epoch 1\n"
