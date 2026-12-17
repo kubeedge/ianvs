@@ -290,7 +290,9 @@ class ControllerRunTest(unittest.TestCase):
 
     def test_inputs_are_staged_once(self):
         admin = self.controller.admin
-        admin.run_job.return_value = {"exitCode": 0, "message": json.dumps(
+        admin.run_job.return_value = {"exitCode": 0,
+                                      "startedAt": "2026-11-12T08:00:00Z",
+                                      "finishedAt": "2026-11-12T08:00:10Z", "message": json.dumps(
             {"status": "SUCCESS", "metrics": {"accuracy": 1.0}, "wall_time_s": 12.5})}
         for _ in range(2):
             result = self.controller.run_sandboxed(self._testcase(), self.workspace)
@@ -328,9 +330,74 @@ class ControllerRunTest(unittest.TestCase):
         self.assertEqual(record["status"], "TIMEOUT")
         self.assertIn("peak_memory_mb", record["system_metrics"])
 
+    def _check_exec_failure_wall_time(self, timing, expected, file_payload=False):
+        result = {"status": "EXEC_FAILURE", "error": "boom", **timing}
+        testcase = self._testcase()
+        admin = self.controller.admin
+        message = result
+        if file_payload:
+            message = {"status": "EXEC_FAILURE", "result_file": runner.RESULT_FILE}
+
+            def collect(_container, _stage, output_dir):
+                with open(os.path.join(output_dir, runner.RESULT_FILE),
+                          "w", encoding="utf-8") as file:
+                    json.dump(result, file)
+
+            admin.collect.side_effect = collect
+
+        admin.run_job.return_value = {
+            "exitCode": 1,
+            "startedAt": "2026-11-12T08:00:00Z",
+            "finishedAt": "2026-11-12T08:00:10Z",
+            "message": json.dumps(message),
+        }
+        with self.assertRaises(JobFailure) as ctx:
+            self.controller.run_sandboxed(testcase, self.workspace)
+        self.assertEqual(ctx.exception.status, "EXEC_FAILURE")
+        self.assertIn("boom", str(ctx.exception))
+        with open(os.path.join(testcase.output_dir, runner.RESULT_FILE),
+                  encoding="utf-8") as file:
+            record = json.load(file)
+        self.assertEqual(record["status"], "EXEC_FAILURE")
+        self.assertEqual(
+            (ctx.exception.metrics["wall_time_s"], record["system_metrics"]["wall_time_s"]),
+            (expected, expected),
+        )
+
+    def test_exec_failure_uses_inline_wall_time(self):
+        self._check_exec_failure_wall_time({"wall_time_s": 0.375}, 0.375)
+
+    def test_exec_failure_uses_result_file_wall_time(self):
+        self._check_exec_failure_wall_time({"wall_time_s": 0.375}, 0.375, file_payload=True)
+
+    def test_exec_failure_keeps_original_result_if_file_changes_after_read(self):
+        load = json.load
+
+        def load_and_replace(file):
+            result = load(file)
+            if isinstance(result, dict) and "wall_time_s" in result:
+                with open(file.name, "w", encoding="utf-8") as replacement:
+                    replacement.write("[]")
+            return result
+
+        with mock.patch.object(json, "load", side_effect=load_and_replace):
+            self._check_exec_failure_wall_time({"wall_time_s": 0.375}, 0.375, file_payload=True)
+
+    def test_exec_failure_uses_zero_wall_time(self):
+        self._check_exec_failure_wall_time({"wall_time_s": 0.0}, 0.0)
+
+    def test_exec_failure_falls_back_without_usable_wall_time(self):
+        self._check_exec_failure_wall_time({}, 10.0)
+        for value in (None, "bad", "0.375", True, -1.0, float("nan"),
+                      float("inf"), -float("inf"), 10 ** 400):
+            with self.subTest(value=value):
+                self._check_exec_failure_wall_time({"wall_time_s": value}, 10.0)
+
     def test_oom_failure_carries_system_metrics(self):
         admin = self.controller.admin
         admin.run_job.return_value = {"exitCode": 137, "reason": "Error",
+                                      "startedAt": "2026-11-12T08:00:00Z",
+                                      "finishedAt": "2026-11-12T08:00:10Z",
                                       "message": "a log line"}
         with self.assertRaises(JobFailure) as ctx:
             self.controller.run_sandboxed(self._testcase(), self.workspace)
@@ -338,6 +405,7 @@ class ControllerRunTest(unittest.TestCase):
         # killed at its limit (single-task default 1024 MiB), even without a sample
         self.assertTrue(ctx.exception.metrics["oom_failure"])
         self.assertEqual(ctx.exception.metrics["peak_memory_mb"], 1024)
+        self.assertEqual(ctx.exception.metrics["wall_time_s"], 10.0)
 
     def test_selected_system_metrics(self):
         self.controller.profile = SandboxProfile({"system_metrics": ["peak_memory_mb"]})
@@ -401,6 +469,28 @@ class ProfilerTest(unittest.TestCase):
         self.assertEqual(metrics["wall_time_s"], 1.4)
         self.assertEqual(metrics["cpu_cores_used_avg"], 0.6)
         self.assertLessEqual(metrics["cpu_utilization_avg"], 1.0)
+
+    def test_reported_zero_preserves_container_rate_denominator(self):
+        profiler = smp.SystemMetricsProfiler((1024, 1), (100, 0))
+        profiler.add(smp.parse_sample(_sample(2, 1, 1.8e6)))
+        metrics = profiler.metrics({"startedAt": "2026-11-12T08:00:00Z",
+                                    "finishedAt": "2026-11-12T08:00:03Z"}, False, "", 0.0)
+        self.assertEqual(metrics["wall_time_s"], 0.0)
+        self.assertEqual(metrics["cpu_cores_used_avg"], 0.6)
+
+    def test_reported_zero_is_safe_without_positive_container_span(self):
+        profiler = smp.SystemMetricsProfiler((1024, 1), (100, 0))
+        profiler.add(smp.parse_sample(_sample(2, 1, 0)))
+        profiler.add(smp.parse_sample(_sample(2, 1, 1.8e6, io=(1024, 1024), net=(128, 128))))
+        instant = "2026-11-12T08:00:00Z"
+        for terminated in ({}, {"startedAt": instant, "finishedAt": instant}):
+            with self.subTest(terminated=terminated):
+                self.assertEqual(profiler.container_span(terminated), 0.0)
+                metrics = profiler.metrics(terminated, False, "", 0.0)
+                for name in ("wall_time_s", "cpu_utilization_avg", "cpu_utilization_max",
+                             "cpu_cores_used_avg", "disk_read_mb_s_avg", "disk_write_mb_s_avg",
+                             "network_bandwidth_mbps_avg", "network_bandwidth_mbps_peak"):
+                    self.assertEqual(metrics[name], 0.0, name)
 
     def test_wall_time_sources(self):
         profiler = smp.SystemMetricsProfiler((1024, 1), (100, 0))

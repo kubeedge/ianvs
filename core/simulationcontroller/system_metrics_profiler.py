@@ -212,7 +212,7 @@ class SystemMetricsProfiler:
         start-up); for a test case killed before it could report, from when its network
         was ready to the container's finish; else the container's lifetime.
         """
-        if reported:
+        if reported or type(reported) in (int, float):
             return float(reported)
         finish = _rfc3339(terminated.get("finishedAt"))
         if self.started is not None and finish:
