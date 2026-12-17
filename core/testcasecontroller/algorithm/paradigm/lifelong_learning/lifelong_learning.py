@@ -17,9 +17,10 @@
 import os
 import shutil
 import numpy as np
+import pandas as pd
 from sedna.datasources import BaseDataSource
 from core.common.log import LOGGER
-from core.common.constant import ParadigmType, SystemMetricType
+from core.common.constant import DatasetFormat, ParadigmType, SystemMetricType
 from core.testcasecontroller.algorithm.paradigm.base import ParadigmBase
 from core.testcasecontroller.metrics import get_metric_func
 from core.common.utils import get_file_format, is_local_dir
@@ -152,8 +153,7 @@ class LifelongLearning(ParadigmBase):
             self.system_metric_info[SystemMetricType.TASK_AVG_ACC.value] = task_avg_score
             LOGGER.info(task_avg_score)
             job = self.build_paradigm_job(ParadigmType.LIFELONG_LEARNING.value)
-            inference_dataset = self.dataset.load_data(self.dataset.test_url, "eval",
-                                                   feature_process=_data_feature_process)
+            inference_dataset = self._load_data(self.dataset.test_url, "eval")
             kwargs = {}
             test_res, _, _ = job.inference_lifelong(inference_dataset,
                                                     detect_unseen=False, **kwargs)
@@ -316,14 +316,13 @@ class LifelongLearning(ParadigmBase):
         os.environ["OUTPUT_URL"] = output_dir
         os.environ["MODEL_URLS"] = f"{edge_task_index}"
 
-        inference_dataset = self.dataset.load_data(data_index_file, "eval",
-                                                   feature_process=_data_feature_process)
+        inference_dataset = self._load_data(data_index_file, "eval")
 
         job = self.build_paradigm_job(ParadigmType.LIFELONG_LEARNING.value)
 
         inference_results = []
-        unseen_tasks = []
-        unseen_task_labels = []
+        unseen_rows = []
+        is_table = isinstance(inference_dataset.x, pd.DataFrame)
         mode = self.model_eval_config.get("model_metric").get("mode")
         if mode is None:
             kwargs = {}
@@ -337,28 +336,29 @@ class LifelongLearning(ParadigmBase):
                 unseen_sample_recognition import SampleRegonitionDefault
             recognizer = SampleRegonitionDefault(edge_task_index)
             _, batch_unseen = recognizer(inference_dataset)
-            unseen_x_set = {str(x) for x in batch_unseen.x}
+            unseen_keys = set(_sample_keys(batch_unseen.x))
         except Exception:
-            unseen_x_set = set()
+            unseen_keys = set()
 
-        for i, _ in enumerate(inference_dataset.x):
+        for i, key in enumerate(_sample_keys(inference_dataset.x)):
             data = BaseDataSource(data_type="test")
             data.x = inference_dataset.x[i:(i + 1)]
             # Unseen samples were found above for the whole batch, so skip
             # per-sample detection here.
             res, _, _ = job.inference_lifelong(data, detect_unseen=False, **kwargs)
             inference_results.append(res)
-            if str(inference_dataset.x[i]) in unseen_x_set:
-                unseen_tasks.append(inference_dataset.x[i])
-                unseen_task_labels.append(inference_dataset.y[i])
-                for infer_data in inference_dataset.x[i]:
-                    shutil.copy(infer_data, unseen_task_saved_dir)
+            if key in unseen_keys:
+                unseen_rows.append(i)
+                # The values of a table row are numbers and names, not files.
+                if not is_table:
+                    for infer_data in inference_dataset.x[i]:
+                        shutil.copy(infer_data, unseen_task_saved_dir)
 
         del job
 
         unseen_task_train_samples = BaseDataSource(data_type="train")
-        unseen_task_train_samples.x = np.array(unseen_tasks)
-        unseen_task_train_samples.y = np.array(unseen_task_labels)
+        unseen_task_train_samples.x = _take(inference_dataset.x, unseen_rows)
+        unseen_task_train_samples.y = _take(inference_dataset.y, unseen_rows)
 
         return inference_results, unseen_task_train_samples
 
@@ -384,8 +384,7 @@ class LifelongLearning(ParadigmBase):
             os.environ["HAS_COMPLETED_INITIAL_TRAINING"] = 'True'
 
         if isinstance(train_dataset, str):
-            train_dataset = self.dataset.load_data(train_dataset, "train",
-                                                   feature_process=_data_feature_process)
+            train_dataset = self._load_data(train_dataset, "train")
 
         job = self.build_paradigm_job(ParadigmType.LIFELONG_LEARNING.value)
         # Sedna 0.6 train() returns the per-task model results; the index it
@@ -409,8 +408,7 @@ class LifelongLearning(ParadigmBase):
         os.environ["operator"] = model_eval_info.get("operator")
         os.environ["MODEL_URLS"] = f"{cloud_task_index}"
 
-        eval_dataset = self.dataset.load_data(data_index_file, "eval",
-                                              feature_process=_data_feature_process)
+        eval_dataset = self._load_data(data_index_file, "eval")
 
         job = self.build_paradigm_job(ParadigmType.LIFELONG_LEARNING.value)
         _, metric_func = get_metric_func(model_metric)
@@ -436,8 +434,7 @@ class LifelongLearning(ParadigmBase):
         os.environ["operator"] = model_eval_info.get("operator")
         os.environ["MODEL_URLS"] = f"{cloud_task_index}"
 
-        eval_dataset = self.dataset.load_data(data_index_file, "eval",
-                                              feature_process=_data_feature_process)
+        eval_dataset = self._load_data(data_index_file, "eval")
 
         job = self.build_paradigm_job(ParadigmType.LIFELONG_LEARNING.value)
         _, metric_func = get_metric_func(model_metric)
@@ -446,6 +443,18 @@ class LifelongLearning(ParadigmBase):
         del job
 
         return edge_task_index, tasks_detail, res
+
+    def _load_data(self, data_file, data_type):
+        """
+        load a data file in the way its format needs
+        """
+        if get_file_format(data_file) == DatasetFormat.CSV.value:
+            # Sedna parses a table as a whole and splits off the label column;
+            # _data_feature_process only understands one line of an index file.
+            return self.dataset.load_data(data_file, data_type, label=self.dataset.label)
+
+        return self.dataset.load_data(data_file, data_type,
+                                      feature_process=_data_feature_process)
 
     def _split_dataset(self, splitting_dataset_times=1):
         # pylint:disable=duplicate-code
@@ -464,3 +473,19 @@ class LifelongLearning(ParadigmBase):
 def _data_feature_process(line: str):
     res = line.strip().split()
     return res[:-1], res[-1]
+
+
+def _sample_keys(samples):
+    """One key per sample, the same for a sample in the batch and in a part of it."""
+    if isinstance(samples, pd.DataFrame):
+        # Iterating over a table gives its column names. Its rows keep their
+        # index labels when the table is split.
+        return list(samples.index)
+    return [str(sample) for sample in samples]
+
+
+def _take(samples, rows):
+    """The samples at these positions; a table stays a table."""
+    if isinstance(samples, (pd.DataFrame, pd.Series)):
+        return samples.iloc[rows].reset_index(drop=True)
+    return np.array([samples[row] for row in rows])
