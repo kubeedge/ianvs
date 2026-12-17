@@ -1,0 +1,9 @@
+# dependencies of the pcb-aoi FPN model inside the sandbox image (python:3.7-slim)
+# FPN_TensorFlow 0.1 is written for TensorFlow 1.14
+tensorflow==1.14.0
+# TensorFlow 1.14 needs protobuf 3 and an older numpy
+protobuf==3.20.3
+numpy==1.19.5
+# headless: the slim image has no libGL; must stay under 4.0 like examples/pcb-aoi
+opencv-python-headless==3.4.18.65
+Pillow~=8.1.1
