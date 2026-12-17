@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from services.inventory_loader import DEFAULT_INVENTORY_PATH, load_inventory_examples
+from services.script_hooks import script_hook_command
 from services.sedna_contract import check_sedna_contract
 from static_validator import (
     FAIL,
@@ -71,6 +72,7 @@ IMPORT_PACKAGE_ALIASES = {
     "cv2": "opencv-python",
     "sklearn": "scikit-learn",
     "yaml": "pyyaml",
+    "llama_cpp": "llama-cpp-python",
 }
 
 
@@ -173,7 +175,7 @@ def validate_example(
     _check_pip_install(
         report,
         repo_root,
-        requirements_file,
+        example,
         install_mode,
         timeout_seconds,
     )
@@ -298,10 +300,11 @@ def _check_declared_runtime_imports(
 def _check_pip_install(
     report: ExampleReport,
     repo_root: Path,
-    requirements_file: str,
+    example: Mapping[str, object],
     install_mode: str,
     timeout_seconds: int,
 ) -> None:
+    requirements_file = _optional_example_file(example, "requirements_file")
     if install_mode == INSTALL_MODE_SKIP:
         _append_check(
             report,
@@ -335,6 +338,13 @@ def _check_pip_install(
     ]
     if install_mode == INSTALL_MODE_DRY_RUN:
         command.insert(4, "--dry-run")
+    try:
+        hook = script_hook_command(repo_root, example, "dependency_install_script")
+    except ValueError as error:
+        _append_check(report, name="pip install check", status=FAIL, message=str(error))
+        return
+    if hook:
+        command = hook + ["--install-mode", install_mode]
 
     try:
         completed = subprocess.run(
