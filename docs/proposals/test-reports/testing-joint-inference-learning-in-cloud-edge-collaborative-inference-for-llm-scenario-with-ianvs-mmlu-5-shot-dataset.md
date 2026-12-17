@@ -12,7 +12,7 @@ testenv:
   # dataset configuration
   dataset:
     # the url address of train dataset index; string type;
-    train_data: "./dataset/mmlu-5-shot/train_data/data.json"
+    train_index: "./dataset/mmlu-5-shot/train_data/data.json"
     # the url address of test dataset index; string type;
     test_data_info: "./dataset/mmlu-5-shot/test_data/metadata.json"
 
