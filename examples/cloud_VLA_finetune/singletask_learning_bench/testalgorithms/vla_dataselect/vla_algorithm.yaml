@@ -1,36 +1,56 @@
 algorithm:
   # paradigm name; string type;
-  # currently the options of value are as follows:
-  #   1> "singletasklearning"
-  #   2> "incrementallearning"
   paradigm_type: "singletasklearning"
-  # the url address of initial model; string type; optional;
-  initial_model_url: "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/model/finetune_model/models--openvla--openvla-7b+libero_10_no_noops+b8+lr-0.0005+lora-r32+dropout-0.0--image_aug/model.zip"
+  # base model to fine-tune: a Hugging Face model id or a local directory; string type;
+  # with `skip_train: true` below, this is the checkpoint that gets evaluated instead
+  initial_model_url: "openvla/openvla-7b"
   # algorithm module configuration in the paradigm; list type;
   modules:
-    # kind of algorithm module; string type;
-    # currently the options of value are as follows:
-    #   1> "basemodel"
     - type: "basemodel"
       # name of python module; string type;
-      # example: basemodel.py has BaseModel module that the alias is "FPN" for this benchmarking;
       name: "OpenVLA_Finetune"
       # the url address of python module; string type;
-      url: "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/ianvs/examples/cloud_VLA_finetune/singletask_learning_bench/testalgorithms/vla_dataselect/basemodel.py"
+      url: "./examples/cloud_VLA_finetune/singletask_learning_bench/testalgorithms/vla_dataselect/basemodel.py"
 
-      # # hyperparameters configuration for the python module; list type;
+      # hyperparameters configuration for the python module; list type;
+      # relative paths are relative to the directory ianvs is started from
       hyperparameters:
-        # name of the hyperparameter; string type;
-            # values of the hyperparameter; list type;
-            # types of the value are string/int/float/boolean/list/dictionary
+        # --- fine-tuning (vla_component/vlaScripts/finetune.py) ---
+        - data_root_dir:
+            values:
+              - "./dataset/modified_libero_rlds" # folder holding the RLDS datasets, e.g. libero_object_no_noops/
         - dataset_name:
             values:
-              - "libero_object_no_noops" # dataset name: such as libero_10_no_noops
+              - "libero_object_no_noops" # e.g. libero_spatial_no_noops, libero_object_no_noops, libero_10_no_noops
+        - run_root_dir:
+            values:
+              - "./workspace/cloud_VLA_finetune/runs" # fine-tuned checkpoints are written here
+        - batch_size:
+            values:
+              - 1
+        - max_steps:
+            values:
+              - 50
+        - save_steps:
+            values:
+              - 50 # keep equal to max_steps, a checkpoint is only written every save_steps
+        - use_quantization:
+            values:
+              - false # true = 4-bit LoRA (QLoRA), fits smaller GPUs but hurts performance
+        # --- evaluation (vla_component/experiments/robot/libero/run_libero_eval.py) ---
         - task_suite_name:
             values:
-              - "libero_object" # Task suite. Options: libero_spatial, libero_object, libero_goal, libero_10, libero_90
+              - "libero_object" # libero_spatial, libero_object, libero_goal, libero_10, libero_90
         - num_trials_per_task:
             values:
               - 2
-
-              
+        - local_log_dir:
+            values:
+              - "./workspace/cloud_VLA_finetune/eval_logs" # rollout videos and per-episode results
+        - load_in_4bit:
+            values:
+              - false # true = load the evaluated model in 4-bit (about 7 GB of GPU memory)
+        # --- set to true to only evaluate initial_model_url, without fine-tuning ---
+        - skip_train:
+            values:
+              - false

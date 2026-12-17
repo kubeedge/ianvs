@@ -3,7 +3,7 @@ from vla_component.experiments.robot.libero.run_libero_eval import GenerateConfi
 
 def build_generation_cfg(
     model_family: str = "openvla",  # "openvla"
-    pretrained_checkpoint: str = "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/model/models--openvla--openvla-7b-finetuned-libero-10",
+    pretrained_checkpoint: str = "openvla/openvla-7b-finetuned-libero-10",
     task_suite_name: str = "libero_10",
     center_crop: bool = True,
     run_id_note: Optional[str] = None,
