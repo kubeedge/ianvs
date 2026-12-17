@@ -11,11 +11,11 @@ benchmarkingjob:
         url: "./examples/llm-edge-benchmark-suite/single_task_bench/testalgorithms/algorithm.yaml"
 
   rank:
-    sort_by: 
-      - { "latency": "descend" }
-      - { "throughput": "ascend" }
+    sort_by:
+      - { "latency": "ascend" }
+      - { "throughput": "descend" }
       - { "mem_usage": "ascend" }
-      - { "prefill_latency": "ascend"}
+      - { "prefill_latency": "ascend" }
 
     visualization:
       mode: "selected_only"
@@ -25,6 +25,6 @@ benchmarkingjob:
       paradigms: [ "all" ]
       modules: [ "all" ]
       hyperparameters: [ "all" ]
-      metrics: [ "latency", "throughput", "prefill_latency" ]
+      metrics: [ "latency", "throughput", "prefill_latency", "mem_usage" ]
 
     save_mode: "selected_and_all"

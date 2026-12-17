@@ -12,19 +12,21 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
+"""Throughput metric (requests per second) for LLM edge single-task benchmark."""
 
 from sedna.common.class_factory import ClassType, ClassFactory
 
 __all__ = ["throughput"]
 
+
 @ClassFactory.register(ClassType.GENERAL, alias="throughput")
-def throughput(y_true, y_pred):
-    # total_time = y_pred.get('avg_total_time', [])
-    results_list = y_pred.get('results', [])
+def throughput(y_true, y_pred):  # pylint: disable=unused-argument
+    """Compute average request throughput in requests per second."""
+    results_list = y_pred.get("results", []) if isinstance(y_pred, dict) else []
     num_requests = len(results_list)
-    total_latency = 0.0
-    for result in results_list:
-        total_latency += result['total_time']
-    avg_throughput = num_requests /total_latency
-    return avg_throughput
+    if num_requests == 0:
+        return 0.0
+    total_latency_ms = sum(result.get("total_time", 0.0) for result in results_list)
+    if total_latency_ms <= 0:
+        return 0.0
+    return (num_requests * 1000.0) / total_latency_ms

@@ -16,13 +16,13 @@ with a quantized GGUF model (Qwen 1.5 0.5B by default).
 
 | Requirement | Minimum version | Notes |
 |---|---|---|
-| OS | Linux x86_64 (tested on Ubuntu 22.04) | macOS works; Windows requires WSL2 |
+| OS | Linux x86_64 (tested on Ubuntu 22.04 / 26.04) | macOS works; Windows requires WSL2 |
 | Python | 3.8 – 3.10 | Match the version Ianvs supports |
-| C/C++ toolchain | gcc/g++ 9+ or clang 12+ | Required to build `llama-cpp-python` |
+| C/C++ toolchain | gcc/g++ 9+ or clang 12+ | Only needed if `llama-cpp-python` builds from source |
 | RAM | 4 GB free | Larger for bigger models |
 | Disk | ~1 GB | Model weights + virtualenv |
 
-Install build tools on Debian/Ubuntu:
+Install build tools on Debian/Ubuntu (if needed):
 
 ```bash
 sudo apt-get update
@@ -37,26 +37,24 @@ cd ianvs
 export REPO_ROOT="$(pwd)"
 ```
 
-`$REPO_ROOT` is used throughout this guide. Every other absolute path is derived
-from it, so you only need to set it once per shell.
-
 ## 3. Create a virtual environment and install Ianvs
 
 ```bash
 python3 -m venv ianvs_env
 source ianvs_env/bin/activate
 
-# Install Ianvs core
-python setup.py install
+# Install Ianvs core and dependencies
+pip install -e .
+pip install -r requirements.txt
 
 # Install the Sedna client that Ianvs depends on
-pip install ./examples/resources/third_party/sedna-0.4.1-py3-none-any.whl
+pip install ./resources/third_party/sedna-0.6.0.2-py3-none-any.whl
 ```
 
 Verify the install:
 
 ```bash
-ianvs --help
+ianvs -v
 ```
 
 ## 4. Install example-specific dependencies
@@ -65,34 +63,33 @@ ianvs --help
 pip install -r examples/llm-edge-benchmark-suite/single_task_bench/requirements.txt
 ```
 
-This pulls in `llama-cpp-python`, `torch`, `transformers`, `pyyaml`, `pandas`,
-and `requests`. The `llama-cpp-python` wheel compiles native code on install —
-if it fails, double-check the C/C++ toolchain from step 1.
+If `llama-cpp-python` fails to build from source on CPU-only Linux, install the prebuilt CPU wheel first:
+
+```bash
+pip install --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu "llama-cpp-python>=0.2.20"
+```
 
 ## 5. Prepare the dataset
 
 The benchmark consumes a JSONL file where each line is a `{"question": ..., "answer": ...}`
-record. A small sample dataset is committed under `dataset/data.jsonl` at the
-repository root.
+record at `./dataset/data.jsonl`. Generate a sample dataset with:
 
 ```bash
-mkdir -p "$REPO_ROOT/dataset"
-ls "$REPO_ROOT/dataset/data.jsonl"   # should already exist
+python examples/llm-edge-benchmark-suite/single_task_bench/scripts/prepare_dataset.py --overwrite
 ```
 
-Each line should look like:
+Each line looks like:
 
 ```json
 {"question": "Which of the following numbers is the smallest prime number?\nA. 0\nB. 1\nC. 2\nD. 4", "answer": "C"}
 ```
 
-To use your own dataset, drop a JSONL file at the same location or update the
-paths in `testenv/testenv.yaml` (see step 7).
-
+To use your own dataset, drop a JSONL file at `./dataset/data.jsonl` or update the
+paths in `testenv/testenv.yaml`.
 
 ## 6. Download the model weights
 
-The default model is **Qwen 1.5 0.5B Chat (Q4_K_M GGUF)**, ~398 MB.
+The default model is **Qwen 1.5 0.5B Chat (Q4_K_M GGUF)**, ~389 MB.
 
 ```bash
 mkdir -p "$REPO_ROOT/models/qwen"
@@ -105,68 +102,30 @@ Verify the file size — corrupted downloads silently break inference:
 
 ```bash
 ls -lh "$REPO_ROOT/models/qwen/qwen_1_5_0_5b.gguf"
-# expect roughly 398M
+# expect ~389M
 ```
 
-The `*.gguf` extension is gitignored, so the file stays local and never gets
-committed.
+The `*.gguf` extension is gitignored, so the file stays local and never gets committed.
 
-## 7. Point the configs at your paths
+## 7. Configuration notes
 
-Two YAML files contain absolute paths that you **must** update for your machine.
-Relative paths are not parsed correctly by Ianvs in these fields.
+By default, running `ianvs` from `$REPO_ROOT` resolves the relative paths in:
+- `examples/llm-edge-benchmark-suite/single_task_bench/testenv/testenv.yaml` (`./dataset/data.jsonl`, `use_gpu: false`)
+- `examples/llm-edge-benchmark-suite/single_task_bench/testalgorithms/algorithm.yaml` (`./models/qwen/qwen_1_5_0_5b.gguf`)
 
-### 7a. `testenv/testenv.yaml`
-
-```yaml
-testenv:
-  dataset:
-    train_data: "<REPO_ROOT>/dataset/data.jsonl"
-    test_data:  "<REPO_ROOT>/dataset/data.jsonl"
-```
-
-Replace `<REPO_ROOT>` with the value you exported in step 2 (e.g.
-`/home/alice/ianvs`).
-
-### 7b. `testalgorithms/algorithm.yaml`
-
-```yaml
-algorithm:
-  paradigm_type: "singletasklearning"
-  initial_model_url: "<REPO_ROOT>/models/qwen/qwen_1_5_0_5b.gguf"
-  modules:
-    - type: "basemodel"
-      name: "LlamaCppModel"
-      url: "./examples/llm-edge-benchmark-suite/single_task_bench/testalgorithms/basemodel.py"
-      hyperparameters:
-        - model_path:
-            values:
-              - "<REPO_ROOT>/models/qwen/qwen_1_5_0_5b.gguf"
-        - n_ctx:
-            values:
-              - 2048
-```
+You can optionally set `max_samples` under `hyperparameters` in `algorithm.yaml` to cap how many prompts are evaluated (by default all samples in `data.jsonl` are evaluated).
 
 ## 8. Algorithm contract (FYI)
 
-`testalgorithms/basemodel.py` implements `LlamaCppModel`. If you fork or extend
-it, the Ianvs `SingleTaskLearning` paradigm requires these methods:
+`testalgorithms/basemodel.py` implements `LlamaCppModel`. The Ianvs `SingleTaskLearning` paradigm interacts with these methods:
 
 | Method | Required by framework? | Purpose |
 |---|---|---|
-| `preprocess(data=None, **kwargs)` | Yes — called with zero args | No-op pass-through; signature must tolerate the zero-arg call |
-| `predict(data, **kwargs)` | Yes | Run inference; uses `stream=True` to capture `prefill_latency` |
-| `train(train_data, valid_data=None, **kwargs)` | Yes — called unconditionally | No-op for pre-trained inference; returns the model path |
+| `preprocess(data=None, **kwargs)` | Optional (`SingleTaskLearning` checks `hasattr`) | No-op pass-through |
+| `predict(data, **kwargs)` | Yes | Run inference and collect latency, prefill, and RSS metrics |
+| `train(train_data, valid_data=None, **kwargs)` | Yes — called unconditionally | No-op for pre-trained GGUF inference; returns `None` so `SingleTaskLearning` falls back to `initial_model_url` |
 | `save(model_path)` / `load(model_url)` | Yes | No-ops for GGUF (weights live on disk already) |
 | `evaluate(data, **kwargs)` | Yes | Runs `predict` then applies the metric callable from `kwargs["metric"]` |
-
-`postprocess` is **not** called by the SingleTaskLearning paradigm and has been
-removed. If you port this model to another paradigm (joint-inference,
-incremental-learning) that wraps it in Sedna, add it back as a no-op
-pass-through.
-
-Missing optional args on `preprocess` is the most common cause of `TypeError`
-during pipeline execution.
 
 ## 9. Run the benchmark
 
@@ -176,17 +135,17 @@ From `$REPO_ROOT`:
 ianvs -f examples/llm-edge-benchmark-suite/single_task_bench/benchmarkingjob.yaml
 ```
 
-Ianvs loads the configs, instantiates `LlamaCppModel`, streams inference over
+Ianvs loads the configs, instantiates `LlamaCppModel`, runs inference over
 the test set, and writes results to `./workspace/`.
 
 ### Expected output
 
 ```text
-+------+-----------+---------+------------+-----------------+--------------------+---------------+
-| rank | algorithm | latency | throughput | prefill_latency |      paradigm      |   basemodel   |
-+------+-----------+---------+------------+-----------------+--------------------+---------------+
-|  1   | llama-cpp | 171.29  |   0.0058   |     171.27      | singletasklearning | LlamaCppModel |
-+------+-----------+---------+------------+-----------------+--------------------+---------------+
++------+-----------+-------------------+--------------------+-------------------+--------------------+--------------------+---------------+----------------------------------+-----------------+---------------------+----------------------------------------------------------------------------+
+| rank | algorithm |      latency      |     throughput     |  prefill_latency  |     mem_usage      |      paradigm      |   basemodel   |       basemodel-model_path       | basemodel-n_ctx |         time        |                                    url                                     |
++------+-----------+-------------------+--------------------+-------------------+--------------------+--------------------+---------------+----------------------------------+-----------------+---------------------+----------------------------------------------------------------------------+
+|  1   | llama-cpp | 594.1214561462402 | 1.6831575255444986 | 589.7733333333334 | 987085482.6666666  | singletasklearning | LlamaCppModel | ./models/qwen/qwen_1_5_0_5b.gguf |       2048      | 2026-12-17 10:21:53 | ./workspace/benchmarkingjob/llama-cpp/...                                  |
++------+-----------+-------------------+--------------------+-------------------+--------------------+--------------------+---------------+----------------------------------+-----------------+---------------------+----------------------------------------------------------------------------+
 ```
 
 Numbers will vary by hardware. The full leaderboard CSV is saved at
@@ -197,19 +156,17 @@ Numbers will vary by hardware. The full leaderboard CSV is saved at
 | Metric | Unit | Definition |
 |---|---|---|
 | `latency` | ms | Mean end-to-end time per prompt |
-| `throughput` | tokens/sec | Generated tokens divided by wall time |
-| `prefill_latency` | ms | Time-to-first-token (TTFT) — measured via the first streamed chunk |
-| `mem_usage` | bytes | Resident set size of the inference process |
+| `throughput` | req/s | Request throughput (`num_requests * 1000 / total_latency_ms`) |
+| `prefill_latency` | ms | Mean prompt-evaluation (prefill) time parsed from `llama.cpp` timings |
+| `mem_usage` | bytes | Mean resident set size (`RSS`) of the inference process |
 
 Metric implementations live in `testenv/*.py`.
-
 
 ## 11. Next steps
 
 - Swap in another GGUF model by changing `initial_model_url` and the
   `model_path` hyperparameter in `algorithm.yaml`.
-- Enable GPU offload by setting `n_gpu_layers` in `algorithm.yaml` (requires a
-  CUDA-enabled `llama-cpp-python` build).
+- Enable GPU offload by setting `n_gpu_layers` in `algorithm.yaml` and `use_gpu: true` in `testenv.yaml` (requires a CUDA-enabled `llama-cpp-python` build).
 - Try the compression variant under
   [`single_task_bench_with_compression/`](../single_task_bench_with_compression/)
   to compare quantization strategies.
