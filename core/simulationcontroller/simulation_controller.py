@@ -161,6 +161,7 @@ class SimulationController:
         self.container = self.admin.node_container(self.node)
         self.admin.load_image(self.image, self.container)
         self.admin.disable_swap(self.container)
+        self.admin.enable_egress(self.container)
         LOGGER.info("test cases run as simulation jobs on node %s", self.node)
 
     def run_sandboxed(self, testcase, workspace):

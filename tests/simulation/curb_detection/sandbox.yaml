@@ -1,0 +1,29 @@
+# Runs the cityscapes-synthia curb-detection lifelong learning example (RFNet) in the
+# Simulation Sandbox, with the example's own benchmarking job, test environment and
+# algorithm, unchanged. The blocks below are added to the example's job. As its README
+# describes, the example reads its dataset from /ianvs/dataset/curb-detection and writes
+# to /ianvs/lifelong_learning_bench/workspace. From the Ianvs root:
+#   ianvs -f examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/benchmarkingjob.yaml \
+#         -s tests/simulation/curb_detection/sandbox.yaml
+simulation:
+  cloud_number: 1
+  edge_number: 1
+  cluster_name: "curb-detection-sandbox"
+  kubeedge_version: "v1.21.0"
+sandbox_profile:
+  enabled: true
+  # the example is tested on Python 3.8
+  base_image: "python:3.8-slim"
+  # the example's own requirements
+  requirements:
+    - "./examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/requirements.txt"
+  # the edge node has no GPU: CPU-only PyTorch, instead of the CUDA build (about 2 GB)
+  pip_extra_index_url: "https://download.pytorch.org/whl/cpu"
+  timeout: 5400
+  system_metrics: "all"
+device_simulation:
+  # RFNet peaks at about 5.5 GB with its four data loader workers
+  max_memory_mb: 6144
+  max_cpu_cores: 2
+  network_bandwidth_mbps: 50
+  network_latency_ms: 20

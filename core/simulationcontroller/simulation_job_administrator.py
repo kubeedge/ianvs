@@ -49,6 +49,8 @@ INPUT_STAGE_ROOT = f"{NODE_STAGE_ROOT}/inputs"
 # where the kubelet (edgecore on an edge node) keeps the log of a job's container
 POD_LOG_GLOB = "/var/log/pods/default_{job}-*_*/testcase/*.log"
 POLL_INTERVAL_S = 2
+# the CNI config the Sedna all-in-one installer writes on each edge node
+EDGE_CNI_CONFIG = "/etc/cni/net.d/10-edgecni.conflist"
 EDGE_READY_TIMEOUT_S = 120
 # the Ianvs repo files the image needs, relative to the repo root
 _IMAGE_SOURCES = ("core", "requirements.txt", os.path.join("resources", "third_party"))
@@ -56,6 +58,12 @@ _IMAGE_SOURCES = ("core", "requirements.txt", os.path.join("resources", "third_p
 DOCKERFILE = """\
 FROM {base_image}
 WORKDIR /opt/ianvs
+# the system libraries of opencv-python, which slim images leave out, so the examples'
+# own requirements work as they are (on Debian-based images; others are left unchanged)
+RUN if command -v apt-get > /dev/null; then \\
+        apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \\
+        && rm -rf /var/lib/apt/lists/*; \\
+    fi
 COPY . /opt/ianvs
 RUN pip install --no-cache-dir resources/third_party/*.whl \\
     && pip install --no-cache-dir -r requirements.txt{extra_requirements}
@@ -217,6 +225,9 @@ class SimulationJobAdministrator:
                 else:
                     raise RuntimeError(f"cannot build the sandbox image: {src} not found")
             _keep_newest_wheel(os.path.join(context, "resources", "third_party"), "sedna")
+            # another index for the requirements, such as the CPU-only PyTorch wheels
+            index = (f" --extra-index-url '{profile.pip_extra_index_url}'"
+                     if profile.pip_extra_index_url else "")
             extra = ""
             for i, requirement in enumerate(profile.requirements):
                 if not os.path.isfile(requirement):
@@ -233,7 +244,8 @@ class SimulationJobAdministrator:
                     extra += f" \\\n    && pip install --no-cache-dir --no-deps {wheel}"
                     continue
                 shutil.copy2(requirement, os.path.join(context, f"requirements-extra-{i}.txt"))
-                extra += f" \\\n    && pip install --no-cache-dir -r requirements-extra-{i}.txt"
+                extra += (f" \\\n    && pip install --no-cache-dir{index}"
+                          f" -r requirements-extra-{i}.txt")
             with open(os.path.join(context, "Dockerfile"), "w", encoding="utf-8") as file:
                 file.write(DOCKERFILE.format(base_image=profile.base_image,
                                              extra_requirements=extra))
@@ -280,6 +292,32 @@ class SimulationJobAdministrator:
                            "its memory limit may swap instead of failing", container)
 
     @staticmethod
+    def enable_egress(container):
+        """
+        let the pods of an edge node reach outside the cluster, as on a real edge device,
+        for a test case that downloads a model or a dataset when it starts. The CNI
+        config the Sedna all-in-one installer gives edge nodes (ptp, "ipMasq": false)
+        routes their traffic out without NAT, so a connection only times out. Masquerade
+        it behind the node, whose own traffic Docker masquerades; the network emulation
+        of the pod still shapes it. A node without that config is left as it is.
+        """
+        script = (f"f={EDGE_CNI_CONFIG}; [ -f \"$f\" ] || exit 3; "
+                  "s=$(grep -o '\"subnet\": *\"[^\"]*\"' \"$f\" | head -1 | cut -d'\"' -f4); "
+                  "[ -n \"$s\" ] || exit 4; "
+                  "iptables -t nat -C POSTROUTING -s \"$s\" ! -d \"$s\" -j MASQUERADE 2>/dev/null "
+                  "|| iptables -t nat -A POSTROUTING -s \"$s\" ! -d \"$s\" -j MASQUERADE "
+                  "&& echo \"$s\"")
+        ret = subprocess.run(["docker", "exec", container, "sh", "-c", script],
+                             check=False, capture_output=True, text=True)
+        if ret.returncode == 0:
+            LOGGER.info("pods of %s reach outside the cluster: NAT for %s", container,
+                        ret.stdout.strip())
+        elif ret.returncode != 3:
+            LOGGER.warning("pods of %s cannot reach outside the cluster (%s); a test case "
+                           "that downloads a model will fail", container,
+                           ret.stderr.strip() or f"exit {ret.returncode}")
+
+    @staticmethod
     def stage_paths(container, stage, paths):
         """copy host paths onto a node, each to <stage>/<host path>."""
         for path in paths:
@@ -311,6 +349,12 @@ class SimulationJobAdministrator:
         for i, (node_path, path) in enumerate(mounts):
             volumes.append({"name": f"path-{i}", "hostPath": {"path": node_path}})
             volume_mounts.append({"name": f"path-{i}", "mountPath": path})
+        # /dev/shm as on a Linux device: memory-backed, up to half of its memory, and
+        # counted against the memory limit. The container default of 64 MiB is filled by
+        # the data loader workers of a PyTorch test case with one batch of images.
+        volumes.append({"name": "dshm", "emptyDir": {"medium": "Memory",
+                                                     "sizeLimit": f"{int(memory_mb) // 2}Mi"}})
+        volume_mounts.append({"name": "dshm", "mountPath": "/dev/shm"})
         limits = {"memory": f"{int(memory_mb)}Mi", "cpu": str(cpus)}
         return {
             "apiVersion": "batch/v1",
