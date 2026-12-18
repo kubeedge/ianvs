@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="679" viewBox="0 0 860 679" role="img" xml:lang="en" aria-labelledby="title description">
+  <title id="title">Proposed repair-agent files in core/</title>
+  <desc id="description">Files are grouped by directory. Each row names a file, its proposed change and its responsibility.</desc>
+  <style>
+    text {font-family:Arial,"Microsoft YaHei",sans-serif}
+    .path {font-family:Consolas,"DejaVu Sans Mono","Courier New",monospace}
+    .file {font-size:17px;fill:#203749}
+    .directory {font-size:18px;font-weight:700;fill:#183e55}
+    .owner {font-size:15px;font-weight:600;fill:#214b61}
+    .responsibility {font-size:17px;fill:#243b49}
+    .status {font-size:15px;font-weight:700}
+  </style>
+  <rect x="1" y="1" width="858" height="677" rx="10" fill="#ffffff" stroke="#bfd1db" stroke-width="1.5"/>
+  <path d="M11 1H849Q859 1 859 11V58H1V11Q1 1 11 1Z" fill="#183c53"/>
+  <text class="path" x="21" y="37" fill="#ffffff" font-size="25" font-weight="700">core/</text>
+  <text x="106" y="36" font-size="16" fill="#cde4ef">Proposed file layout</text>
+  <text x="313" y="36" fill="#ffffff" font-size="16" font-weight="700">File change</text>
+  <text x="432" y="36" fill="#ffffff" font-size="16" font-weight="700">Responsibility</text>
+  <g id="cmd">
+    <rect x="1" y="58" width="858" height="39" fill="#e5f2f7"/>
+    <rect x="1" y="58" width="4" height="39" fill="#4385a5"/>
+    <text class="directory path" x="21" y="84">cmd/</text>
+    <text class="owner" x="432" y="84">Command entry</text>
+    <path d="M29 97V184.5" stroke="#a6bfcb" stroke-width="1.3" fill="none"/>
+    <g data-file="core/cmd/benchmarking.py" data-change="extend">
+      <path d="M29 114.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="120.5">benchmarking.py</text>
+      <rect x="313" y="103" width="72" height="23" rx="5" fill="#fff0d8"/>
+      <text class="status" x="349" y="120" text-anchor="middle" fill="#7c4a14">Extend</text>
+      <text class="responsibility" x="432" y="120.5">Select benchmark, repair or resume mode</text>
+    </g>
+    <g data-file="core/cmd/obj/benchmarkingjob.py" data-change="extend">
+      <path d="M29 149.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="155.5">obj/benchmarkingjob.py</text>
+      <rect x="313" y="138" width="72" height="23" rx="5" fill="#fff0d8"/>
+      <text class="status" x="349" y="155" text-anchor="middle" fill="#7c4a14">Extend</text>
+      <text class="responsibility" x="432" y="155.5">Report the case plan and run outcome</text>
+    </g>
+    <g data-file="core/cmd/agent_tui.py" data-change="add">
+      <path d="M29 184.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="190.5">agent_tui.py</text>
+      <rect x="313" y="173" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="190" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="190.5">Show errors, proposed edits and approvals</text>
+    </g>
+  </g>
+  <g id="testenvmanager">
+    <rect x="1" y="202" width="858" height="39" fill="#e5f2f7"/>
+    <rect x="1" y="202" width="4" height="39" fill="#4385a5"/>
+    <text class="directory path" x="21" y="228">testenvmanager/</text>
+    <text class="owner" x="432" y="228">Test Environment Manager</text>
+    <path d="M29 241V328.5" stroke="#a6bfcb" stroke-width="1.3" fill="none"/>
+    <g data-file="core/testenvmanager/testenv/testenv.py" data-change="reuse">
+      <path d="M29 258.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="264.5">testenv/testenv.py</text>
+      <rect x="313" y="247" width="72" height="23" rx="5" fill="#e4f1eb"/>
+      <text class="status" x="349" y="264" text-anchor="middle" fill="#305b50">Reuse</text>
+      <text class="responsibility" x="432" y="264.5">Prepare the benchmark environment</text>
+    </g>
+    <g data-file="core/testenvmanager/agent_config.py" data-change="add">
+      <path d="M29 293.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="299.5">agent_config.py</text>
+      <rect x="313" y="282" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="299" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="299.5">Load repair settings and create the client</text>
+    </g>
+    <g data-file="core/testenvmanager/model_client.py" data-change="add">
+      <path d="M29 328.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="334.5">model_client.py</text>
+      <rect x="313" y="317" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="334" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="334.5">Send checks and evidence to the repair model</text>
+    </g>
+  </g>
+  <g id="testcasecontroller">
+    <rect x="1" y="346" width="858" height="39" fill="#e5f2f7"/>
+    <rect x="1" y="346" width="4" height="39" fill="#4385a5"/>
+    <text class="directory path" x="21" y="372">testcasecontroller/</text>
+    <text class="owner" x="432" y="372">Test Case Controller</text>
+    <path d="M29 385V542.5" stroke="#a6bfcb" stroke-width="1.3" fill="none"/>
+    <g data-file="core/testcasecontroller/testcasecontroller.py" data-change="reuse">
+      <path d="M29 402.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="408.5">testcasecontroller.py</text>
+      <rect x="313" y="391" width="72" height="23" rx="5" fill="#e4f1eb"/>
+      <text class="status" x="349" y="408" text-anchor="middle" fill="#305b50">Reuse</text>
+      <text class="responsibility" x="432" y="408.5">Build and run the original test cases</text>
+    </g>
+    <g data-file="core/testcasecontroller/agent_controller.py" data-change="add">
+      <path d="M29 437.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="443.5">agent_controller.py</text>
+      <rect x="313" y="426" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="443" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="443.5">Choose the next check, repair or rerun</text>
+    </g>
+    <g data-file="core/testcasecontroller/session_context.py" data-change="add">
+      <path d="M29 472.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="478.5">session_context.py</text>
+      <rect x="313" y="461" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="478" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="478.5">Track the interpreter, working copy and scope</text>
+    </g>
+    <g data-file="core/testcasecontroller/tool_executor.py" data-change="add">
+      <path d="M29 507.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="513.5">tool_executor.py</text>
+      <rect x="313" y="496" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="513" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="513.5">Check approvals and apply the requested edit</text>
+    </g>
+    <g data-file="core/testcasecontroller/runner.py" data-change="add">
+      <path d="M29 542.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="548.5">runner.py</text>
+      <rect x="313" y="531" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="548" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="548.5">Launch the CLI and collect the attempt result</text>
+    </g>
+  </g>
+  <g id="storymanager">
+    <rect x="1" y="560" width="858" height="39" fill="#e5f2f7"/>
+    <rect x="1" y="560" width="4" height="39" fill="#4385a5"/>
+    <text class="directory path" x="21" y="586">storymanager/</text>
+    <text class="owner" x="432" y="586">Story Manager</text>
+    <path d="M29 599V651.5" stroke="#a6bfcb" stroke-width="1.3" fill="none"/>
+    <g data-file="core/storymanager/rank/rank.py" data-change="reuse">
+      <path d="M29 616.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="622.5">rank/rank.py</text>
+      <rect x="313" y="605" width="72" height="23" rx="5" fill="#e4f1eb"/>
+      <text class="status" x="349" y="622" text-anchor="middle" fill="#305b50">Reuse</text>
+      <text class="responsibility" x="432" y="622.5">Rank the evaluated algorithms</text>
+    </g>
+    <g data-file="core/storymanager/session_store.py" data-change="add">
+      <path d="M29 651.5h12" stroke="#a6bfcb" stroke-width="1.3"/>
+      <text class="path file" x="52" y="657.5">session_store.py</text>
+      <rect x="313" y="640" width="72" height="23" rx="5" fill="#e7f2fc"/>
+      <text class="status" x="349" y="657" text-anchor="middle" fill="#145886">Add</text>
+      <text class="responsibility" x="432" y="657.5">Save and retrieve attempts and repair events</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3114" height="547" viewBox="0 0 3114 547" role="img" aria-labelledby="title desc">
+<title id="title">Ianvs object relationships with the repair agent</title>
+<desc id="desc">One logical Benchmarking Job can have multiple Run Attempts. Each CLI launch creates a separate BenchmarkingJob instance. An attempt covers one or more Test Cases. Attempts in a session share its AgentController. The Test Environment Manager provides ModelClient with its Agent Configuration. AgentController uses ToolExecutor, SessionContext and that same ModelClient.</desc>
+<metadata>flowchart TB
+  subgraph ENV["Test Environment Manager"]
+    env["Test Environment"]
+    data["Dataset"]
+    metric["Metric"]
+    envclient["ModelClient"]
+    config["Agent Configuration"]
+  end
+  subgraph MID["Test Case Controller"]
+    case["Test Case"]
+    attr["Attr."]
+    caseenv["Test Environment"]
+    cdata["Dataset"]
+    cmetric["Metric"]
+    testobject["Test Object"]
+    paradigm["Algorithm Paradigm"]
+    module1["Module #1"]
+    modulem["Module #m"]
+    attempt["Run Attempt"]
+    runattr["Attr."]
+    result["AttemptResult"]
+    controller["AgentController"]
+    lx["ToolExecutor"]
+    lk["SessionContext"]
+    client["ModelClient"]
+  end
+  subgraph STORY["Story Manager"]
+    lr["Local Leaderboard"]
+    gr["Global Leaderboard"]
+    lp["Local Test Report"]
+    gp["Global Test Report"]
+    store["SessionStore"]
+    storedresult["AttemptResult"]
+  end
+  env --- data
+  env --- metric
+  envclient --- config
+  case --- attr
+  case --- caseenv
+  case --- testobject
+  caseenv --- cdata
+  caseenv --- cmetric
+  testobject --- paradigm
+  paradigm --- module1
+  paradigm --- modulem
+  attempt --- runattr
+  attempt --- controller
+  attempt --- result
+  controller --- lx
+  controller --- lk
+  controller --- client
+  store --- storedresult
+
+flowchart LR
+  J["Benchmarking Job"]
+  R["Run Attempt"]
+  C["AgentController"]
+  S["SessionStore"]
+  T["Test Case"]
+  E["Test Environment"]
+  O["Test Object"]
+  R --- C
+  C --&gt; S
+  J --&gt; R
+  R --- T
+  S --- J
+  J --&gt; T
+  J --&gt; E
+  T --&gt; E
+  T --&gt; O
+  E --- O</metadata>
+<defs><style>text{font:24px Arial,sans-serif;fill:#1d1d1a;text-anchor:middle;dominant-baseline:central}.module{fill:#d0f1fa}.object{fill:#ffc000}.edge{stroke:#d84047;stroke-width:1.45;fill:none}</style>
+<marker id="arrow" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="11.4" refY="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 .7 11 6 0 11.3" fill="none" stroke="#d84047" stroke-width="1.35"/></marker></defs>
+<rect width="3114" height="547" fill="white"/>
+<g id="ENV" data-kind="module" aria-label="Test Environment Manager"><rect x="12" y="18" width="500" height="144" rx="0" class="module"/><text x="262" y="76.44">Test Environment</text><text x="262" y="103.56">Manager</text></g>
+<g id="MID" data-kind="module" aria-label="Test Case Controller"><rect x="524" y="18" width="1446" height="144" rx="0" class="module"/><text x="1247" y="90">Test Case Controller</text></g>
+<g id="STORY" data-kind="module" aria-label="Story Manager"><rect x="1982" y="18" width="580" height="144" rx="0" class="module"/><text x="2272" y="90">Story Manager</text></g>
+<g id="env" data-kind="object" aria-label="Test Environment"><rect x="12" y="172" width="246" height="80" rx="13" class="object"/><text x="135" y="212">Test Environment</text></g>
+<g id="data" data-kind="object" aria-label="Dataset"><rect x="12" y="262" width="119" height="253" rx="19" class="object"/><text x="71.5" y="388.5">Dataset</text></g>
+<g id="metric" data-kind="object" aria-label="Metric"><rect x="139" y="262" width="119" height="253" rx="19" class="object"/><text x="198.5" y="388.5">Metric</text></g>
+<g id="envclient" data-kind="object" aria-label="ModelClient"><rect x="267" y="172" width="245" height="80" rx="13" class="object"/><text x="389.5" y="212">ModelClient</text></g>
+<g id="config" data-kind="object" aria-label="Agent Configuration"><rect x="267" y="262" width="245" height="253" rx="19" class="object"/><text x="389.5" y="374.94">Agent</text><text x="389.5" y="402.06">Configuration</text></g>
+<g id="case" data-kind="object" aria-label="Test Case"><rect x="524" y="172" width="707" height="80" rx="13" class="object"/><text x="877.5" y="212">Test Case</text></g>
+<g id="attr" data-kind="object" aria-label="Attr."><rect x="524" y="262" width="83" height="253" rx="19" class="object"/><text x="565.5" y="388.5">Attr.</text></g>
+<g id="caseenv" data-kind="object" aria-label="Test Environment"><rect x="615" y="262" width="262" height="78" rx="12" class="object"/><text x="746" y="301">Test Environment</text></g>
+<g id="cdata" data-kind="object" aria-label="Dataset"><rect x="615" y="350" width="127" height="165" rx="19" class="object"/><text x="678.5" y="432.5">Dataset</text></g>
+<g id="cmetric" data-kind="object" aria-label="Metric"><rect x="750" y="350" width="127" height="165" rx="19" class="object"/><text x="813.5" y="432.5">Metric</text></g>
+<g id="testobject" data-kind="object" aria-label="Test Object"><rect x="885" y="262" width="346" height="56" rx="9" class="object"/><text x="1058" y="290">Test Object</text></g>
+<g id="paradigm" data-kind="object" aria-label="Algorithm Paradigm"><rect x="885" y="326" width="346" height="68" rx="11" class="object"/><text x="1058" y="360">Algorithm Paradigm</text></g>
+<g id="module1" data-kind="object" aria-label="Module #1"><rect x="885" y="402" width="148" height="113" rx="18" class="object"/><text x="959" y="444.94">Module</text><text x="959" y="472.06">#1</text></g>
+<g id="modulem" data-kind="object" aria-label="Module #m"><rect x="1083" y="402" width="148" height="113" rx="18" class="object"/><text x="1157" y="444.94">Module</text><text x="1157" y="472.06">#m</text></g>
+<g id="attempt" data-kind="object" aria-label="Run Attempt"><rect x="1240" y="172" width="730" height="80" rx="13" class="object"/><text x="1605" y="212">Run Attempt</text></g>
+<g id="runattr" data-kind="object" aria-label="Attr."><rect x="1240" y="262" width="63" height="253" rx="19" class="object"/><text x="1271.5" y="388.5">Attr.</text></g>
+<g id="controller" data-kind="object" aria-label="AgentController"><rect x="1311" y="262" width="491" height="78" rx="12" class="object"/><text x="1556.5" y="301">AgentController</text></g>
+<g id="lx" data-kind="object" aria-label="ToolExecutor"><rect x="1311" y="350" width="146" height="165" rx="19" class="object"/><text x="1384" y="432.5">ToolExecutor</text></g>
+<g id="lk" data-kind="object" aria-label="SessionContext"><rect x="1465" y="350" width="174" height="165" rx="19" class="object"/><text x="1552" y="432.5">SessionContext</text></g>
+<g id="client" data-kind="object" aria-label="ModelClient"><rect x="1647" y="350" width="155" height="165" rx="19" class="object"/><text x="1724.5" y="432.5">ModelClient</text></g>
+<g id="result" data-kind="object" aria-label="AttemptResult"><rect x="1810" y="262" width="160" height="253" rx="19" class="object"/><text x="1890" y="388.5">AttemptResult</text></g>
+<g id="lr" data-kind="object" aria-label="Local Leaderboard"><rect x="1982" y="172" width="192" height="164" rx="19" class="object"/><text x="2078" y="240.44">Local</text><text x="2078" y="267.56">Leaderboard</text></g>
+<g id="gr" data-kind="object" aria-label="Global Leaderboard"><rect x="2182" y="172" width="192" height="164" rx="19" class="object"/><text x="2278" y="240.44">Global</text><text x="2278" y="267.56">Leaderboard</text></g>
+<g id="lp" data-kind="object" aria-label="Local Test Report"><rect x="1982" y="346" width="192" height="169" rx="19" class="object"/><text x="2078" y="416.94">Local</text><text x="2078" y="444.06">Test Report</text></g>
+<g id="gp" data-kind="object" aria-label="Global Test Report"><rect x="2182" y="346" width="192" height="169" rx="19" class="object"/><text x="2278" y="416.94">Global</text><text x="2278" y="444.06">Test Report</text></g>
+<g id="store" data-kind="object" aria-label="SessionStore"><rect x="2382" y="172" width="180" height="164" rx="19" class="object"/><text x="2472" y="254">SessionStore</text></g>
+<g id="storedresult" data-kind="object" aria-label="AttemptResult"><rect x="2382" y="346" width="180" height="169" rx="19" class="object"/><text x="2472" y="430.5">AttemptResult</text></g>
+<text x="1058" y="459" style="fill:#bc1515">…</text>
+<g id="relationships" transform="translate(2582,0)">
+<g id="J" data-kind="object" aria-label="Benchmarking Job"><rect x="102" y="18" width="205" height="74" rx="12" class="object"/><text x="204.5" y="41.44">Benchmarking</text><text x="204.5" y="68.56">Job</text></g>
+<g id="R" data-kind="object" aria-label="Run Attempt"><rect x="130" y="161" width="150" height="68" rx="11" class="object"/><text x="205" y="195">Run Attempt</text></g>
+<g id="C" data-kind="object" aria-label="AgentController"><rect x="60" y="355" width="186" height="60" rx="10" class="object"/><text x="153" y="385">AgentController</text></g>
+<g id="S" data-kind="object" aria-label="SessionStore"><rect x="0" y="249" width="165" height="67" rx="11" class="object"/><text x="82.5" y="282.5">SessionStore</text></g>
+<g id="T" data-kind="object" aria-label="Test Case"><rect x="285" y="292" width="176" height="70" rx="11" class="object"/><text x="373" y="327">Test Case</text></g>
+<g id="E" data-kind="object" aria-label="Test Environment"><rect x="373" y="174" width="149" height="74" rx="12" class="object"/><text x="447.5" y="197.44">Test</text><text x="447.5" y="224.56">Environment</text></g>
+<g id="O" data-kind="object" aria-label="Test Object"><rect x="327" y="447" width="188" height="68" rx="11" class="object"/><text x="421" y="481">Test Object</text></g>
+<g data-relation="R-C"><path class="edge" d="M200 229 L200 355"/><text class="edge-label" x="218" y="249">n</text><text class="edge-label" x="218" y="334">1</text></g>
+<g data-relation="C-S"><path class="edge" d="M114 355 L81 316" marker-end="url(#arrow)"/><text class="edge-label" x="130" y="339">1</text><text class="edge-label" x="69" y="334">1</text></g>
+<g data-relation="J-R"><path class="edge" d="M190 92 L190 161" marker-end="url(#arrow)"/><text class="edge-label" x="172" y="110">1</text><text class="edge-label" x="172" y="144">n</text></g>
+<g data-relation="R-T"><path class="edge" d="M280 213 L304 292"/><text class="edge-label" x="270" y="245">1</text><text class="edge-label" x="282" y="273">n</text></g>
+<g data-relation="S-J"><path class="edge" d="M34 249 L124 92"/><text class="edge-label" x="27" y="230">1</text><text class="edge-label" x="95" y="108">n</text></g>
+<g data-relation="J-T"><path class="edge" d="M257 92 L345 292" marker-end="url(#arrow)"/><text class="edge-label" x="247" y="112">1</text><text class="edge-label" x="355" y="271">n</text></g>
+<g data-relation="J-E"><path class="edge" d="M275 92 L401 174" marker-end="url(#arrow)"/><text class="edge-label" x="321" y="103">1</text><text class="edge-label" x="406" y="155">1</text></g>
+<g data-relation="T-E"><path class="edge" d="M422 292 L442 248" marker-end="url(#arrow)"/><text class="edge-label" x="412" y="273">n</text><text class="edge-label" x="457" y="264">1</text></g>
+<g data-relation="T-O"><path class="edge" d="M380 362 L380 447" marker-end="url(#arrow)"/><text class="edge-label" x="398" y="380">n</text><text class="edge-label" x="398" y="428">1</text></g>
+<g data-relation="E-O"><path class="edge" d="M506 248 L483 447"/><text class="edge-label" x="518" y="267">n</text><text class="edge-label" x="501" y="428">n</text></g>
+<g id="legend" transform="translate(-45,0)"><rect x="378" y="18" width="174" height="108" fill="white" stroke="#1d1d1a" stroke-width="2"/><text x="388" y="36" style="text-anchor:start;font-weight:normal">Legend</text><rect class="module" x="429" y="51" width="113" height="30"/><text x="485.5" y="66">Module</text><rect class="object" x="429" y="86" width="113" height="30" rx="4"/><text x="485.5" y="101">Object</text></g></g>
+</svg>
