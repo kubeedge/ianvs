@@ -33,7 +33,8 @@ class APIBasedLLM:
     def __init__(self, **kwargs):
         self.provider = kwargs.get("api_provider", "openai")
         self.api_key_env = kwargs.get("api_key_env", "OPENAI_API_KEY")
-        self.api_base_url = kwargs.get("api_base_url", "OPENAI_API_URL") or os.getenv(kwargs.get("api_base_url_env"))
+        api_base_url_env = kwargs.get("api_base_url_env") or "OPENAI_API_URL"
+        self.api_base_url = kwargs.get("api_base_url") or os.getenv(api_base_url_env)
         self.api_key = os.getenv(self.api_key_env)
         self.model = None
         
