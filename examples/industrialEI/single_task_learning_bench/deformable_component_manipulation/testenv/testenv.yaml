@@ -18,7 +18,7 @@ testenv:
   metrics:
     # Primary metric: Assembly accuracy
     - name: "assembly_accuracy"
-      url: "./testenv/acc.py"
+      url: "./examples/industrialEI/single_task_learning_bench/deformable_component_manipulation/testenv/acc.py"
       
   # BENCHMARKING CONFIGURATION
   benchmark:

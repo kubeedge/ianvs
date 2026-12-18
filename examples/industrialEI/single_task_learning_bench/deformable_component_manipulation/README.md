@@ -53,7 +53,7 @@ This benchmark has been tested on Linux platforms with **Python 3.9**. Windows u
 
 ### Ianvs Setup and Installation
 
-First, download the Ianvs codebase. Assuming `/ianvs` as the workspace:
+Clone Ianvs and run the commands below from the repository root:
 
 ```bash
 git clone https://github.com/kubeedge/ianvs.git
@@ -76,7 +76,7 @@ sudo apt-get update
 sudo apt-get install libgl1-mesa-glx -y
 python -m pip install --upgrade pip
 
-python -m pip install ./examples/resources/third_party/*
+python -m pip install ./resources/third_party/sedna-0.6.0.2-py3-none-any.whl
 python -m pip install -r requirements.txt
 ```
 
@@ -119,16 +119,15 @@ To download the dataset from Kaggle:
 # https://www.kaggle.com/datasets/kubeedgeianvs/deformable-assembly-dataset
 
 
-mkdir -p /ianvs/datasets
-cd /ianvs/datasets
+mkdir -p dataset
 ```
 
-**Transfer the downloaded `.zip` file to the datasets folder** (you can use tools like XFTP for remote systems). Then extract:
+Extract the downloaded archive into `dataset/` from the repository root:
 
 ```shell
-unzip deformable_assembly_dataset.zip
+unzip /path/to/deformable_assembly_dataset.zip -d dataset
 ```
-The extracted dataset will have this structure:
+The extracted dataset should be at `dataset/deformable_assembly_dataset/`, with `train_index.txt` and `test_index.txt` at its top level:
 
 ```
 deformable_assembly_dataset/
@@ -181,18 +180,16 @@ deformable_assembly_dataset/
 
 ```
 ianvs/examples/industrialEI/single_task_learning_bench/
-└── deformable_assembly/
+└── deformable_component_manipulation/
     ├── testalgorithms/
-    │   └── assembly_alg/
-    │       ├── components/
-    │       │   ├── perception.py                    # YOLOv8 and CNN vision modules
-    │       │   └── manipulation.py                  # Force-control and robot movement
-    │       ├── testenv/
-    │       │   └── acc.py                           # For new end-to-end metrics
-    |       |   └── testenv.yaml
-    |       |
-    │       ├── naive_assembly_process.py            # Orchestrates the entire process
-    │       
+    │   ├── components/
+    │   │   ├── manipulation.py
+    │   │   ├── naive_assembly_process.py
+    │   │   └── perception.py
+    │   └── deformable_alg.yaml
+    ├── testenv/
+    │   ├── acc.py
+    │   └── testenv.yaml
     ├── benchmarkingjob.yaml
     └── README.md
 
@@ -200,16 +197,9 @@ ianvs/examples/industrialEI/single_task_learning_bench/
 
 #### Step 2 - Prepare Config
 
-The dataset path should be configured in `testenv.yaml`. In this benchmark, we have pre-configured the paths for you.
+The paths in `testenv/testenv.yaml` match the dataset location above.
 
-
-Set up the algorithm path:
-
-```shell
-export PYTHONPATH=$PYTHONPATH:/ianvs/examples/industrialEI/single_task_learning_bench/deformable_assembly/testalgorithms/assembly_alg
-```
-
-The algorithm configuration is defined in `algorithm.yaml`. The benchmark uses:
+The algorithm configuration is defined in `testalgorithms/deformable_alg.yaml`. The benchmark uses:
 
 - **YOLOv8** for component detection and localization
 - **Force-control algorithms** for precise manipulation
@@ -220,11 +210,10 @@ For detailed configuration options, refer to the [Ianvs documentation](https://i
 
 #### Step 3 - Run Benchmarking
 
-Execute the benchmark:
+Run the benchmark from the repository root so Ianvs can resolve the paths in the job configuration:
 
 ```shell
-cd /ianvs
-ianvs -f examples/industrialEI/single_task_learning_bench/deformable_assembly/benchmarkingjob.yaml
+ianvs -f examples/industrialEI/single_task_learning_bench/deformable_component_manipulation/benchmarkingjob.yaml
 ```
 
 
@@ -238,7 +227,7 @@ The benchmark will:
 
 #### Step 4 - Output
 
-Results are available on the console and in the output directory (e.g., `/ianvs/industrialEI_workspace`) as defined in `benchmarkingjob.yaml`.
+Results are available on the console and under `ianvs_workspace/`, as configured in `benchmarkingjob.yaml`.
 
 The benchmark output includes:
 

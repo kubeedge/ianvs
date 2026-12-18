@@ -1,13 +1,13 @@
 benchmarkingjob:
   name: "Deformable_Assembly_Job"
   workspace: "./ianvs_workspace" 
-  testenv: "./testenv/testenv.yaml"
+  testenv: "./examples/industrialEI/single_task_learning_bench/deformable_component_manipulation/testenv/testenv.yaml"
   
   test_object:
     type: "algorithms"
     algorithms:
       - name: "assembly_alg"
-        url: "testalgorithms/deformable_alg.yaml"
+        url: "./examples/industrialEI/single_task_learning_bench/deformable_component_manipulation/testalgorithms/deformable_alg.yaml"
   
   rank:
     sort_by: [ { "assembly_accuracy": "descend" } ]
