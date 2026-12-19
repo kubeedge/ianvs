@@ -137,7 +137,15 @@ export OPENAI_BASE_URL="https://api.openai.com/v1"
 export OPENAI_API_KEY=sk_xxxxxxxx
 ```
 
-`Alternatively, for GROQ, use GROQ_BASE_URL and GROQ_API_KEY.`
+Alternatively, for GROQ (set `api_provider: "groq"`, `api_key_env: "GROQ_API_KEY"`, and `api_base_url: "GROQ_BASE_URL"` in `testalgorithms/query-routing/test_queryrouting.yaml`):
+```bash
+export GROQ_BASE_URL="https://api.groq.com/openai/v1"
+export GROQ_API_KEY=gsk_xxxxxxxx
+```
+
+> **Note on API requirements**:
+> - Calling OpenAI models such as `gpt-4o-mini` requires an active account with a paid billing tier (credit balance); free-tier keys without credits fail with `429 insufficient_quota`.
+> - If you do not have paid OpenAI access, you can use Groq, point `OPENAI_BASE_URL` to a local OpenAI-compatible server (e.g. vLLM or Ollama), switch `hard_example_mining` (`name`) to `EdgeOnly` in `test_queryrouting.yaml` to avoid cloud inference calls (non-empty `OPENAI_API_KEY`/`OPENAI_BASE_URL` env vars are still required at startup by `CloudModel`), or use the precomputed `workspace-mmlu` cache described in Step 3.
 
 6. Run the Ianvs benchmark:
 ```bash 
@@ -299,7 +307,15 @@ export OPENAI_BASE_URL="https://api.openai.com/v1"
 export OPENAI_API_KEY=sk_xxxxxxxx
 ```
 
-`Alternatively, for GROQ, use GROQ_BASE_URL and GROQ_API_KEY.`
+Alternatively, for GROQ (also update `api_provider: "groq"`, `api_key_env: "GROQ_API_KEY"`, and `api_base_url: "GROQ_BASE_URL"` in `test_queryrouting.yaml`):
+```bash
+export GROQ_BASE_URL="https://api.groq.com/openai/v1"
+export GROQ_API_KEY=gsk_xxxxxxxx
+```
+
+> **Note**:
+> - OpenAI API requires an active credit balance (paid billing tier) for model inference (`gpt-4o-mini`); free-tier keys without credits fail with `429 insufficient_quota`.
+> - You can also point `OPENAI_BASE_URL` to an OpenAI-compatible local server (e.g. vLLM or Ollama), use `EdgeOnly` routing to avoid cloud API calls (`CloudModel` still validates that the API env vars are non-empty on init), or use the precomputed `workspace-mmlu` cache.
 
 For `CloudModel`, the open parameters are:
 
