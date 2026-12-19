@@ -72,11 +72,11 @@ class DoorGenerator:
             self.door_feature_clip = compress_pickle.load(
                 os.path.join(HOLODECK_BASE_DATA_DIR, "doors/door_feature_clip.pkl")
             )
-        except:
+        except (FileNotFoundError, OSError, EOFError):
             # print("Precompute image features for doors...")
             self.door_feature_clip = []
             for door_id in tqdm(self.door_ids):
-                image = self.preprocess(
+                image = self.clip_preprocess(
                     Image.open(
                         os.path.join(
                             HOLODECK_BASE_DATA_DIR, f"doors/images/{door_id}.png"
