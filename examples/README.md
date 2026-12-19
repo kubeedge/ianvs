@@ -86,7 +86,7 @@ For status meanings, badge definitions, and broken-status subtypes, see [`status
     </tr>
     <tr>
       <td>cityscapes</td>
-      <td><a href="./cityscapes/singletask_learning_bench/semantic-segmentation">rfnet_singletask_learning</a></td>
+      <td><a href="./cityscapes/singletask_learning_bench/semantic-segmentation">cityscapes_rfnet_singletask_learning</a></td>
       <td><img alt="status" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkubeedge%2Fianvs%2Fci-managed%2Fexample-health-status%2F.github%2Fexample-status%2Fcityscapes.json&amp;cacheSeconds=300"></td>
     </tr>
     <tr>
@@ -95,11 +95,11 @@ For status meanings, badge definitions, and broken-status subtypes, see [`status
       <td><img alt="status" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkubeedge%2Fianvs%2Fci-managed%2Fexample-health-status%2F.github%2Fexample-status%2Fcityscapes-synthia.json&amp;cacheSeconds=300"></td>
     </tr>
     <tr>
-      <td><a href="./cityscapes-synthia/lifelong_learning_bench/semantic-segmentation">rfnet_lifelong_learning</a></td>
+      <td><a href="./cityscapes-synthia/lifelong_learning_bench/semantic-segmentation">rfnet_lifelong_learning_semseg</a></td>
       <td><img alt="status" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkubeedge%2Fianvs%2Fci-managed%2Fexample-health-status%2F.github%2Fexample-status%2Fcityscapes-synthia.json&amp;cacheSeconds=300"></td>
     </tr>
     <tr>
-      <td><a href="./cityscapes-synthia/scene-based-unknown-task-recognition/curb-detection">rfnet_lifelong_learning</a></td>
+      <td><a href="./cityscapes-synthia/scene-based-unknown-task-recognition/curb-detection">rfnet_lifelong_learning_unseen_curb</a></td>
       <td><img alt="status" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkubeedge%2Fianvs%2Fci-managed%2Fexample-health-status%2F.github%2Fexample-status%2Fcityscapes-synthia.json&amp;cacheSeconds=300"></td>
     </tr>
     <tr>
