@@ -14,20 +14,41 @@
 
 """Dataset"""
 
+import json
 import os
 import tempfile
 
 import pandas as pd
-from sedna.datasources import (
-    CSVDataParse,
-    TxtDataParse,
-    JSONDataParse,
-    JsonlDataParse,
-    JSONMetaDataParse
-)
 
 from core.common import utils
 from core.common.constant import DatasetFormat
+from core.common.log import LOGGER
+
+try:
+    # Sedna >= 0.4.x: modern module layout
+    from sedna.datasources import (
+        BaseDataSource,
+        CSVDataParse,
+        TxtDataParse,
+        JSONDataParse,
+    )
+except ImportError:
+    # Sedna 0.1.0 legacy layout
+    from sedna.core.base import (
+        BaseDataSource,
+        CSVDataParse,
+        TxtDataParse,
+        JSONDataParse,
+    )
+
+try:
+    from sedna.datasources import JSONMetaDataParse
+except ImportError:
+    JSONMetaDataParse = None
+
+# Backwards-compat aliases
+JsonDataParse = JSONDataParse
+JsonlDataParse = JSONDataParse
 
 # pylint: disable=too-many-instance-attributes
 class Dataset:
@@ -67,8 +88,25 @@ class Dataset:
         if self.test_data_info:
             self._check_dataset_url(self.test_data_info)
 
+    # train_url/test_url used to be dataset inputs; they are now outputs
+    # computed by process_dataset(). Configs that still declare them as
+    # inputs, with no modern key alongside, are mapped to the modern key.
+    _LEGACY_INPUTS = {
+        "train_url": ("train_index", ("train_index", "train_data", "train_data_info")),
+        "test_url": ("test_index", ("test_index", "test_data", "test_data_info")),
+    }
+
     def _parse_config(self, config):
         for attr, value in config.items():
+            if attr in self._LEGACY_INPUTS:
+                target, modern_keys = self._LEGACY_INPUTS[attr]
+                if not any(config.get(key) for key in modern_keys):
+                    LOGGER.warning(
+                        "dataset field `%s` is deprecated as an input; "
+                        "treating it as `%s`. Rename it in the config.",
+                        attr, target)
+                    self.__dict__[target] = value
+                    continue
             if attr in self.__dict__:
                 self.__dict__[attr] = value
 
@@ -584,10 +622,19 @@ class Dataset:
             data.parse(file)
 
         if data_format == DatasetFormat.JSONL.value:
-            data = JsonlDataParse(data_type=data_type, func=feature_process)
-            data.parse(file)
+            with open(file, "r", encoding="utf-8") as jsonl_file:
+                rows = [
+                    json.loads(line) for line in jsonl_file if line.strip()
+                ]
+            data = BaseDataSource(data_type=data_type, func=feature_process)
+            data.x = [r.get("question", r.get("prompt", "")) for r in rows]
+            data.y = [r.get("answer", r.get("response", "")) for r in rows]
 
         if data_format == DatasetFormat.JSONFORLLM.value:
+            if JSONMetaDataParse is None:
+                raise ImportError(
+                    "Metadata datasets require Sedna with JSONMetaDataParse."
+                )
             data = JSONMetaDataParse(data_type=data_type, func=feature_process)
             data.parse(file, **kwargs)
 
