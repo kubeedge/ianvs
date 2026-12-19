@@ -10,7 +10,10 @@ class Saver(object):
 
     def __init__(self, args):
         self.args = args
-        self.directory = os.path.join('/tmp', args.dataset, args.checkname)
+        # Prefer the round output directory provided by the benchmark and fall
+        # back to the system temp directory when running standalone.
+        output_root = os.environ.get("OUTPUT_URL") or tempfile.gettempdir()
+        self.directory = os.path.join(output_root, args.dataset, args.checkname)
         self.runs = sorted(glob.glob(os.path.join(self.directory, 'experiment_*')))
         run_id = int(self.runs[-1].split('_')[-1]) + 1 if self.runs else 0
 
