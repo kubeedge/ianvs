@@ -334,7 +334,11 @@ class FederatedLearning(ParadigmBase):
         """
         test_dataset = None
         if self.mode:
-            rename_keys_jsonl(test_dataset_file)
+            if isinstance(test_dataset_file, list):
+                for file in test_dataset_file:
+                    rename_keys_jsonl(file)
+            else:
+                rename_keys_jsonl(test_dataset_file)
         if isinstance(test_dataset_file, str):
             test_dataset = self.dataset.load_data(test_dataset_file, "eval")
         if isinstance(test_dataset_file, list):
@@ -344,10 +348,15 @@ class FederatedLearning(ParadigmBase):
         assert test_dataset is not None, "test_dataset is None"
         LOGGER.info(" begin predict")
         job = self.get_global_model()
+        x_values = (
+            [item for ds in test_dataset for item in ds.x]
+            if isinstance(test_dataset, list)
+            else test_dataset.x
+        )
         if self.mode:
-            data_input = [str(item) for item in test_dataset.x]
+            data_input = [str(item) for item in x_values]
         else:
-            data_input = test_dataset.x
+            data_input = x_values
         test_res = job.inference(data_input)
         LOGGER.info(" finish predict")
         return test_res
