@@ -17,6 +17,7 @@
 import os
 import subprocess
 from core.common.constant import ParadigmType
+from core.common.log import LOGGER
 from core.testcasecontroller.algorithm.paradigm.base import ParadigmBase
 
 
@@ -85,28 +86,93 @@ class SingleTaskLearning(ParadigmBase):
 
 
     def _compress(self, trained_model):
+        if not isinstance(trained_model, (str, os.PathLike)):
+            LOGGER.error("Compression requires a valid trained model path, got: %r", trained_model)
+            raise ValueError(
+                f"Compression requires a valid trained model path, got: {trained_model!r}"
+            )
+
+        trained_model = os.fspath(trained_model)
+        if not trained_model.strip():
+            LOGGER.error("Compression requires a non-empty trained model path.")
+            raise ValueError("Compression requires a non-empty trained model path.")
+
         if not os.path.exists(trained_model):
-            return None
+            LOGGER.error("Model file for compression does not exist: %s", trained_model)
+            raise FileNotFoundError(
+                f"Model file for compression does not exist: {trained_model}"
+            )
 
-        if self.llama_quantize_path is None or not os.path.exists(self.llama_quantize_path):
-            return None
+        if not os.path.isfile(trained_model):
+            LOGGER.error("Model path for compression is not a file: %s", trained_model)
+            raise ValueError(
+                f"Model path for compression is not a file: {trained_model}"
+            )
 
-        if self.quantization_type is None:
-            return None
+        if not isinstance(self.llama_quantize_path, (str, os.PathLike)):
+            LOGGER.error("llama_quantize_path must be set when mode is 'with_compression'.")
+            raise ValueError(
+                "llama_quantize_path must be set when mode is 'with_compression'."
+            )
 
-        compressed_model = trained_model.replace('.gguf', f'_{self.quantization_type}.gguf')
+        quantize_path = os.fspath(self.llama_quantize_path)
+        if not quantize_path.strip():
+            LOGGER.error("llama_quantize_path must not be empty when mode is 'with_compression'.")
+            raise ValueError(
+                "llama_quantize_path must not be empty when mode is 'with_compression'."
+            )
+
+        if not os.path.exists(quantize_path):
+            LOGGER.error("llama-quantize binary not found: %s", quantize_path)
+            raise FileNotFoundError(f"llama-quantize binary not found: {quantize_path}")
+
+        if not os.path.isfile(quantize_path):
+            LOGGER.error("llama_quantize_path is not a file: %s", quantize_path)
+            raise ValueError(f"llama_quantize_path is not a file: {quantize_path}")
+
+        if not isinstance(self.quantization_type, str) or not self.quantization_type.strip():
+            LOGGER.error(
+                "quantization_type must be a non-empty string when mode is 'with_compression'."
+            )
+            raise ValueError(
+                "quantization_type must be a non-empty string when mode is 'with_compression'."
+            )
+
+        quantization_type = self.quantization_type.strip()
+        root, ext = os.path.splitext(trained_model)
+        if ext.lower() != ".gguf":
+            LOGGER.error(
+                "Model file must have a .gguf extension for compression: %s", trained_model
+            )
+            raise ValueError(
+                f"Model file must have a .gguf extension for compression: {trained_model}"
+            )
+
+        compressed_model = f"{root}_{quantization_type}{ext}"
 
         command = [
-            self.llama_quantize_path,
+            quantize_path,
             trained_model,
             compressed_model,
-            self.quantization_type
+            quantization_type,
         ]
 
         try:
             subprocess.run(command, check=True)
-        except subprocess.CalledProcessError as _:
-            return trained_model
+        except subprocess.CalledProcessError as err:
+            LOGGER.error(
+                "Model compression failed (exit code %s) for command %s",
+                err.returncode,
+                command,
+            )
+            raise
+        except OSError as err:
+            LOGGER.error(
+                "Failed to execute llama-quantize binary %s: %s",
+                quantize_path,
+                err,
+            )
+            raise
 
         return compressed_model
 
