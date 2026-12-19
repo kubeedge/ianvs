@@ -51,6 +51,7 @@ Every benchmark unit is represented by an inventory entry. An entry should decla
 - an inventory lifecycle `status`;
 - dataset metadata, including `root` and `structure` when JSONL validation is supported;
 - optional ordered `prepare_env.steps`;
+- optional `dependency_install_script` and `smoke_test_script` Python hooks;
 - optional Mock LLM runtime paths.
 
 The validation unit is a benchmark job, normally identified by one benchmarking YAML file. A top-level example may therefore have several inventory entries and several matrix rows. Do not collapse multiple jobs into one result merely because they share an example directory: their configurations and health can differ.
@@ -139,6 +140,23 @@ The validation runner's CLI `--timeout` applies to pip resolution or
 installation commands and runtime smoke execution. It is also passed to the
 legacy `dataset.prepare_script` fallback, but not to `prepare_env.steps`.
 
+### Optional dependency installation hook
+
+When CPU wheels or build options require more than `pip install -r`, an entry
+may declare `dependency_install_script` as a repository-relative Python file.
+The validator still checks `requirements_file` and runtime import coverage.
+Only the optional pip subprocess is replaced by:
+
+```text
+<validator-python> <dependency_install_script> --install-mode install|dry-run
+```
+
+Declaration-only validation does not run the script. A dry-run hook must pass
+`--dry-run` to its pip commands; it must not install packages. Hooks run from
+the repository root, without a shell, under the validator's pip timeout. A
+non-zero exit or timeout fails the pip check. Entries without this field keep
+the generic pip command.
+
 ## Dataset and JSONL validation
 
 The validator discovers JSONL files from inventory `dataset.root` plus `dataset.structure`, falling back to the test environment configuration when necessary.
@@ -169,6 +187,29 @@ python benchmarking.py -f <benchmark-file>
 ```
 
 Before execution, the validator verifies the benchmark file and JSONL structure. A non-zero exit status or timeout is a `FAIL`.
+
+An optional `smoke_test_script` replaces only the runtime command with:
+
+```text
+<validator-python> <smoke_test_script> --benchmark-file <temporary-benchmark> --timeout <seconds>
+```
+
+The hook receives the benchmark with the validator's isolated workspace and
+test-environment configuration. It runs from the repository root and must
+exit non-zero when execution or its output checks fail. It should finish its
+child processes before the outer timeout. Both hook fields must identify
+existing `.py` files inside the checkout; absolute paths and resolved paths
+outside the checkout are rejected. Static validation checks these contracts.
+An explicitly supplied programmatic `smoke_command` still takes precedence.
+
+The compression example uses these hooks for CPU dependency installation and
+a real Qwen FP16-to-Q8_0 run. Its preparation step downloads the input weights
+and quantizer. Its smoke hook removes old quantized output, runs Ianvs in a
+fresh workspace, checks that the loading log names the generated GGUF, and
+requires both ranking CSVs to contain matching, positive, finite metrics.
+This example rejects Mock Runtime: its passing result requires real local
+inference. These checks establish execution, not answer accuracy or a
+performance improvement from compression.
 
 For an inventory entry with Mock LLM enabled, the smoke subprocess receives `IANVS_LLM_MOCK=1` and a composed `PYTHONPATH`. Python loads the shared `sitecustomize.py`, which installs the adapters declared by the example fixture. The report labels this check `Runtime smoke test (mocked_llm)`.
 
