@@ -53,9 +53,19 @@ REPO_PATH_RE = re.compile(
     r"(?P<path>(?:\./)?(?:examples|\.github|resources)/[A-Za-z0-9_./-]+"
     r"(?:\.yaml|\.yml|\.py|\.txt|\.json|\.jsonl|\.whl|\.zip)?)"
 )
+# Match scheme URIs and protocol-relative URLs. Python text stops at source
+# delimiters so a following local path is still checked. YAML scalars keep
+# commas because a quoted URI may contain them.
 REMOTE_URI_RE = re.compile(
-    r"(?<![A-Za-z0-9_./+-])[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"`<>]+"
+    r"(?<![A-Za-z0-9_./+:-])(?:[A-Za-z][A-Za-z0-9+.-]*:)?//[^\s'\"`<>,;)\]]+"
 )
+REMOTE_URI_YAML_RE = re.compile(
+    r"(?<![A-Za-z0-9_./+:-])(?:[A-Za-z][A-Za-z0-9+.-]*:)?//[^\s'\"`<>]+"
+)
+QUOTED_REMOTE_URI_RE = re.compile(
+    r"(?P<quote>['\"])(?P<uri>(?:[A-Za-z][A-Za-z0-9+.-]*:)?//[^'\"]+)(?P=quote)"
+)
+REMOTE_URI_TRAILING_PUNCT = ".,;:)]}"
 STATIC_VALIDATED_FILE_SUFFIXES = (".yaml", ".yml", ".py")
 LEGACY_DATASET_KEYS = {"train_url": "train_index", "test_url": "test_index"}
 LIFELONG_PARADIGM = "lifelonglearning"
@@ -456,33 +466,47 @@ def _check_repo_path_references(
 
 
 def _mask_remote_uri_contents(path: Path, text: str) -> str:
-    """Ignore URI contents without consuming adjacent YAML flow elements."""
-    def mask(value: str) -> str:
-        # Preserve offsets and line numbers used by the path diagnostics.
-        return REMOTE_URI_RE.sub(lambda match: " " * len(match.group(0)), value)
+    """Ignore URI contents without consuming adjacent local path references."""
+
+    def mask(value: str, pattern: re.Pattern) -> str:
+        def replace(match: re.Match) -> str:
+            raw = match.group(0)
+            trimmed = raw.rstrip(REMOTE_URI_TRAILING_PUNCT)
+            # Keep diagnostic offsets and line numbers unchanged.
+            return (" " * len(trimmed)) + raw[len(trimmed):]
+
+        return pattern.sub(replace, value)
+
+    def mask_python(value: str) -> str:
+        def replace_quoted(match: re.Match) -> str:
+            quote = match.group("quote")
+            uri = match.group("uri")
+            return quote + (" " * len(uri)) + quote
+
+        return mask(QUOTED_REMOTE_URI_RE.sub(replace_quoted, value), REMOTE_URI_RE)
 
     if path.suffix not in YAML_SUFFIXES:
-        return mask(text)
+        return mask_python(text)
 
     try:
         import yaml
         from yaml.tokens import ScalarToken
     except ImportError:
-        return text
+        return mask(text, REMOTE_URI_RE)
     try:
         scalars = [token for token in yaml.scan(text) if isinstance(token, ScalarToken)]
     except yaml.YAMLError:
         # YAML syntax validation reports malformed documents separately.
-        return text
+        return mask(text, REMOTE_URI_RE)
 
     parts = []
     cursor = 0
     for scalar in scalars:
         start, end = scalar.start_mark.index, scalar.end_mark.index
-        parts.append(mask(text[cursor:start]))
-        parts.append(mask(text[start:end]))
+        parts.append(mask(text[cursor:start], REMOTE_URI_RE))
+        parts.append(mask(text[start:end], REMOTE_URI_YAML_RE))
         cursor = end
-    parts.append(mask(text[cursor:]))
+    parts.append(mask(text[cursor:], REMOTE_URI_RE))
     return "".join(parts)
 
 

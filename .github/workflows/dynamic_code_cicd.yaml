@@ -106,11 +106,6 @@ jobs:
         with:
           python-version: '3.8'
 
-      - name: Test static path references
-        run: |
-          python -m pip install -r .github/workflows/validator/requirements.txt
-          python -m unittest discover -s .github/workflows/validator/tests -p 'test_static_path_references.py' -v
-
       - name: Check changed examples
         id: check_examples
         run: |
@@ -120,6 +115,17 @@ jobs:
             --base-ref "${{ github.event.pull_request.base.sha }}" \
             --base-inventory-ref "${{ github.event.pull_request.base.sha }}" \
             --head-ref HEAD
+
+      # Compression regressions need Python 3.11+; keep 3.8 for inventory selection.
+      - name: Setup Python for validator tests
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Test validator
+        run: |
+          python -m pip install -r .github/workflows/validator/requirements.txt pytest
+          python -m pytest .github/workflows/validator/tests -q
 
   dynamic-code-requirement-base:
     needs: detect-change-examples

@@ -18,10 +18,16 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from static_validator import ERROR, ExampleReport, _check_repo_path_references
+from static_validator import (
+    ERROR,
+    ExampleReport,
+    _check_repo_path_references,
+    _mask_remote_uri_contents,
+)
 
 
 class StaticPathReferenceTests(unittest.TestCase):
@@ -39,6 +45,11 @@ class StaticPathReferenceTests(unittest.TestCase):
         _check_repo_path_references(report, self.root, [source])
         return report
 
+    def missing_details(self, report):
+        errors = [check for check in report.checks if check.status == ERROR]
+        self.assertEqual(len(errors), 1, report.checks)
+        return errors[0].details
+
     def test_remote_uri_contents_are_not_local_references(self):
         uris = [
             "https://example.org/examples/quickstart.py",
@@ -48,6 +59,7 @@ class StaticPathReferenceTests(unittest.TestCase):
             "https://example.org/page#examples/quickstart.py",
             "s3://bucket/examples/quickstart.py",
             "git+https://example.org/examples/quickstart.py",
+            "//example.org/examples/quickstart.py",
         ]
         for uri in uris:
             with self.subTest(uri=uri):
@@ -66,12 +78,11 @@ class StaticPathReferenceTests(unittest.TestCase):
             "\n"
             'module = "examples/missing.py"\n'
         )
-        errors = [check for check in report.checks if check.status == ERROR]
-        self.assertEqual(len(errors), 1)
-        self.assertEqual(len(errors[0].details), 1)
+        details = self.missing_details(report)
+        self.assertEqual(len(details), 1)
         self.assertTrue(
-            errors[0].details[0].endswith("(Line 3): examples/missing.py"),
-            errors[0].details,
+            details[0].endswith("(Line 3): examples/missing.py"),
+            details,
         )
 
     def test_local_reference_on_same_line_as_url_is_checked(self):
@@ -79,13 +90,25 @@ class StaticPathReferenceTests(unittest.TestCase):
             'upstream = "https://example.org/examples/quickstart.py"; '
             'module = "examples/missing.py"\n'
         )
-        errors = [check for check in report.checks if check.status == ERROR]
-        self.assertEqual(len(errors), 1)
-        self.assertEqual(len(errors[0].details), 1)
+        details = self.missing_details(report)
+        self.assertEqual(len(details), 1)
         self.assertTrue(
-            errors[0].details[0].endswith("(Line 1): examples/missing.py"),
-            errors[0].details,
+            details[0].endswith("(Line 1): examples/missing.py"),
+            details,
         )
+
+    def test_delimiter_adjacent_python_paths_are_still_checked(self):
+        samples = [
+            "# See (https://example.org/docs),examples/missing.py\n",
+            "# [docs](https://example.org/a),[local](examples/missing.py)\n",
+            "# refs: [https://example.org/docs,examples/missing.py]\n",
+            "# url: https://example.org/docs;examples/missing.py\n",
+        ]
+        for text in samples:
+            with self.subTest(text=text):
+                details = self.missing_details(self.check_source(text))
+                self.assertEqual(len(details), 1)
+                self.assertTrue(details[0].endswith("examples/missing.py"), details)
 
     def test_existing_and_missing_local_references_are_distinct(self):
         local = self.root / "examples" / "local.py"
@@ -104,14 +127,26 @@ class StaticPathReferenceTests(unittest.TestCase):
             "references: {url: https://example.org/docs,local: examples/missing.py}\n",
         ]:
             with self.subTest(text=text):
-                report = self.check_source(text, "config.yaml")
-                errors = [check for check in report.checks if check.status == ERROR]
-                self.assertEqual(len(errors), 1)
-                self.assertEqual(len(errors[0].details), 1)
+                details = self.missing_details(self.check_source(text, "config.yaml"))
+                self.assertEqual(len(details), 1)
                 self.assertTrue(
-                    errors[0].details[0].endswith("(Line 1): examples/missing.py"),
-                    errors[0].details,
+                    details[0].endswith("(Line 1): examples/missing.py"),
+                    details,
                 )
+
+    def test_quoted_python_uri_can_contain_commas(self):
+        report = self.check_source(
+            'url = "https://example.org/a,examples/remote.py"\n'
+        )
+        self.assertTrue(report.passed, report.checks)
+
+        report = self.check_source(
+            'url = "https://example.org/a,examples/remote.py"\n'
+            'module = "examples/missing.py"\n'
+        )
+        details = self.missing_details(report)
+        self.assertEqual(len(details), 1)
+        self.assertTrue(details[0].endswith("examples/missing.py"), details)
 
     def test_quoted_yaml_uri_can_contain_commas(self):
         report = self.check_source(
@@ -119,10 +154,9 @@ class StaticPathReferenceTests(unittest.TestCase):
             '"examples/missing.py"]\n',
             "config.yaml",
         )
-        errors = [check for check in report.checks if check.status == ERROR]
-        self.assertEqual(len(errors), 1)
-        self.assertEqual(len(errors[0].details), 1)
-        self.assertTrue(errors[0].details[0].endswith("examples/missing.py"))
+        details = self.missing_details(report)
+        self.assertEqual(len(details), 1)
+        self.assertTrue(details[0].endswith("examples/missing.py"))
 
     def test_yaml_block_scalar_keeps_local_reference_line(self):
         report = self.check_source(
@@ -131,17 +165,26 @@ class StaticPathReferenceTests(unittest.TestCase):
             "  examples/missing.py\n",
             "config.yaml",
         )
-        errors = [check for check in report.checks if check.status == ERROR]
-        self.assertEqual(len(errors), 1)
-        self.assertEqual(len(errors[0].details), 1)
-        self.assertTrue(errors[0].details[0].endswith("(Line 3): examples/missing.py"))
+        details = self.missing_details(report)
+        self.assertEqual(len(details), 1)
+        self.assertTrue(details[0].endswith("(Line 3): examples/missing.py"))
 
     def test_uri_like_suffix_does_not_hide_missing_local_code(self):
         report = self.check_source('module = "examples/missing.py://suffix"\n')
-        errors = [check for check in report.checks if check.status == ERROR]
-        self.assertEqual(len(errors), 1)
-        self.assertEqual(len(errors[0].details), 1)
-        self.assertTrue(errors[0].details[0].endswith("examples/missing.py"))
+        details = self.missing_details(report)
+        self.assertEqual(len(details), 1)
+        self.assertTrue(details[0].endswith("examples/missing.py"))
+
+    def test_missing_pyyaml_still_masks_remote_uris(self):
+        text = (
+            "url: https://example.org/examples/quickstart.py\n"
+            "local: examples/missing.py\n"
+        )
+        with patch.dict(sys.modules, {"yaml": None, "yaml.tokens": None}):
+            masked = _mask_remote_uri_contents(Path("config.yaml"), text)
+        self.assertNotEqual(masked, text)
+        self.assertNotIn("examples/quickstart.py", masked)
+        self.assertIn("examples/missing.py", masked)
 
 
 if __name__ == "__main__":
