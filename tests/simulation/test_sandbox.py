@@ -1,7 +1,9 @@
 """Tests for the simulation sandbox: profile, job administrator, controller and runner."""
+import csv
 import importlib.util
 import json
 from datetime import datetime, timezone
+import math
 import os
 import tempfile
 import unittest
@@ -558,16 +560,22 @@ class RunTestcasesTest(unittest.TestCase):
         controller = TestCaseController()
         controller.test_cases = [mock.Mock(id="ok"), mock.Mock(id="oom"),
                                  mock.Mock(id="broken")]
+        controller.test_cases[1].test_env.metrics = [
+            {"name": "accuracy"}, {"name": "FWT"}
+        ]
         sandbox = mock.Mock()
         oom = JobFailure("OOM_FAILURE", "limit")
-        oom.metrics = {"peak_memory_mb": 1024, "oom_failure": True}
+        oom.metrics = {"accuracy": 0.0, "peak_memory_mb": 1024, "oom_failure": True}
         sandbox.run_sandboxed.side_effect = [{"accuracy": 1.0, "status": "SUCCESS"}, oom,
                                              RuntimeError("could not stage")]
         testcases, results = controller.run_testcases("/ws", sandbox)
         # a failure with a status becomes a leaderboard row; other errors do not
         self.assertEqual([t.id for t in testcases], ["ok", "oom"])
-        self.assertEqual(results["oom"][0], {"status": "OOM_FAILURE", "peak_memory_mb": 1024,
-                                             "oom_failure": True})
+        self.assertEqual(results["ok"][0], {"accuracy": 1.0, "status": "SUCCESS"})
+        failed_metrics = results["oom"][0].copy()
+        self.assertTrue(math.isnan(failed_metrics.pop("FWT")))
+        self.assertEqual(failed_metrics, {"accuracy": 0.0, "status": "OOM_FAILURE",
+                                          "peak_memory_mb": 1024, "oom_failure": True})
         for testcase in controller.test_cases:
             testcase.run.assert_not_called()
 
@@ -583,6 +591,72 @@ class RunTestcasesTest(unittest.TestCase):
 
 
 class RankTest(unittest.TestCase):
+    @staticmethod
+    def _save_sandbox_result(workspace, outcome, metric_configs, columns=()):
+        from core.storymanager.rank.rank import Rank
+        from core.testcasecontroller.testcase import TestCase
+        from core.testcasecontroller.testcasecontroller import TestCaseController
+        from core.testenvmanager.testenv import TestEnv
+
+        algorithm = mock.Mock(paradigm_type="singletasklearning", modules={})
+        algorithm.name = "classifier"
+        test_env = TestEnv({"testenv": {"metrics": metric_configs}})
+        testcase = TestCase(test_env, algorithm)
+        testcase.output_dir = os.path.join(workspace, str(testcase.id))
+        controller = TestCaseController()
+        controller.test_cases = [testcase]
+        sandbox = mock.Mock()
+        if isinstance(outcome, JobFailure):
+            sandbox.run_sandboxed.side_effect = outcome
+        else:
+            sandbox.run_sandboxed.return_value = outcome
+        cases, results = controller.run_testcases(workspace, sandbox)
+        Rank({"sort_by": [{"accuracy": "descend"}],
+              "selected_output_columns": list(columns)}).save(cases, results, workspace)
+
+    def test_all_failed_rerun_keeps_configured_metrics_and_historical_scores(self):
+        accuracy = {"name": "accuracy", "url": "accuracy.py"}
+        transfer = {"name": "FWT"}
+        oom = JobFailure("OOM_FAILURE", "limit")
+        oom.metrics = {"peak_memory_mb": 1024.0}
+        with tempfile.TemporaryDirectory() as workspace:
+            self._save_sandbox_result(
+                workspace, {"accuracy": 0.9, "FWT": 0.0, "legacy_metric": 1.0,
+                            "status": "SUCCESS", "peak_memory_mb": 256.0},
+                [accuracy, transfer, {"name": "legacy_metric"}])
+            self._save_sandbox_result(workspace, oom, [accuracy, transfer])
+            path = os.path.join(workspace, "rank", "selected_rank.csv")
+            with open(path, newline="", encoding="utf-8") as file:
+                reader = csv.DictReader(file)
+                self.assertEqual(reader.fieldnames[:6],
+                                 ["rank", "algorithm", "accuracy", "FWT", "status",
+                                  "peak_memory_mb"])
+                self.assertNotIn("legacy_metric", reader.fieldnames)
+                self.assertEqual(
+                    [(row["status"], row["accuracy"], row["FWT"], row["peak_memory_mb"])
+                     for row in reader],
+                    [("SUCCESS", "0.9", "0.0", "256.0"),
+                     ("OOM_FAILURE", "N/A", "N/A", "1024.0")])
+
+    def test_first_failed_run_can_select_configured_metric(self):
+        failure = JobFailure("EXEC_FAILURE", "evaluation unavailable")
+        with tempfile.TemporaryDirectory() as workspace:
+            self._save_sandbox_result(workspace, failure, [{"name": "accuracy"}],
+                                      ["algorithm", "accuracy", "status"])
+            path = os.path.join(workspace, "rank", "selected_rank.csv")
+            with open(path, newline="", encoding="utf-8") as file:
+                self.assertEqual(list(csv.reader(file)), [
+                    ["rank", "algorithm", "accuracy", "status"],
+                    ["1", "classifier", "N/A", "EXEC_FAILURE"],
+                ])
+
+    def test_failed_run_rejects_unknown_output_column(self):
+        failure = JobFailure("EXEC_FAILURE", "evaluation unavailable")
+        with tempfile.TemporaryDirectory() as workspace:
+            with self.assertRaisesRegex(KeyError, "unknown_metric"):
+                self._save_sandbox_result(workspace, failure, [{"name": "accuracy"}],
+                                          ["algorithm", "unknown_metric"])
+
     def test_failure_rows_and_status_column(self):
         from core.storymanager.rank.rank import Rank
         rank = Rank({"sort_by": [{"accuracy": "descend"}],
