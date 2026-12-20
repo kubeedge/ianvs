@@ -148,7 +148,7 @@ def ultimateReplace(app, docname, source):
         docs_url = os.path.join(_base_path, "docs")
         for line in source[0].split('\n'):
             line = re.sub(
-                "\[`([^\]]+)`\]\[", "[\g<1>][", line
+                r"\[`([^\]]+)`\]\[", r"[\g<1>][", line
             )  # fix html render error: [`title`]
             replace_line = []
             prev_start = 0
@@ -201,8 +201,8 @@ def ultimateReplace(app, docname, source):
                                            os.path.dirname(path))
                     if not os.path.isdir(_relpath):  # suffix edit
                         link = re.sub(
-                            "(?:\.md|\.rst|\.txt)(\W+\w+)?$",
-                            ".html\g<1>", link
+                            r"(?:\.md|\.rst|\.txt)(\W+\w+)?$",
+                            r".html\g<1>", link
                         )
                 else:  # redirect to `github`
                     _relpath = os.path.abspath(
