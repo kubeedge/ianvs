@@ -22,7 +22,7 @@ git --version
 Clone the `Ianvs` repo.:
 
 ```shell
-git clone http://github.com/kubeedge/ianvs.git
+git clone https://github.com/kubeedge/ianvs.git
 ```
 
 Please follow the [Ianvs setup] to install Ianvs, and then run your own algorithm to output test reports.
