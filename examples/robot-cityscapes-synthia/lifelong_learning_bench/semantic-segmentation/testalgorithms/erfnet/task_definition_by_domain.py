@@ -44,7 +44,7 @@ class TaskDefinitionByOrigin:
 
         for i in range(samples.num_examples()):
             for category in categories:
-                if category in x_data[i]:
+                if category in x_data[i][0]:
                     data_sources[category].x.append(x_data[i])
                     data_sources[category].y.append(y_data[i])
                     break
