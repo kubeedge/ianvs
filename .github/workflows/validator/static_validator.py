@@ -380,7 +380,7 @@ def _check_yaml_syntax(report: ExampleReport, files: Sequence[Path]) -> None:
     failures = []
     for path in yaml_files:
         try:
-            yaml.safe_load(path.read_text(encoding="utf-8"))
+            yaml.safe_load(path.read_bytes())
         except yaml.YAMLError as exc:
             failures.append(_format_yaml_error(path, exc))
 
@@ -587,7 +587,7 @@ def _check_lifelong_config(report: ExampleReport, repo_root: Path, files: Sequen
         if path.suffix not in YAML_SUFFIXES:
             continue
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            data = yaml.safe_load(path.read_bytes())
         except yaml.YAMLError:
             continue  # reported by the YAML syntax check
         if not isinstance(data, dict):
