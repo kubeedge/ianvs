@@ -168,7 +168,7 @@ examples:
   requirements_file: null
   dataset:
     prepare_script: null
-- name: rfnet_singletask_learning
+- name: cityscapes_rfnet_singletask_learning
   example: "cityscapes"
   status: unvalidated
   python_version: null
@@ -239,7 +239,7 @@ examples:
   requirements_file: null
   dataset:
     prepare_script: null
-- name: rfnet_lifelong_learning
+- name: rfnet_lifelong_learning_semseg
   example: "cityscapes-synthia"
   status: unvalidated
   python_version: null
@@ -249,7 +249,7 @@ examples:
   requirements_file: null
   dataset:
     prepare_script: null
-- name: rfnet_lifelong_learning
+- name: rfnet_lifelong_learning_unseen_curb
   example: "cityscapes-synthia"
   status: unvalidated
   python_version: null
