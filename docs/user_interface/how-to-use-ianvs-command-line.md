@@ -35,7 +35,7 @@ $ ianvs -v
 Command line: `ianvs -f [BENCHMARKING_CONFIG_FILE]`  
 For example:
 
-```yaml
+```shell
 ianvs -f examples/cloud-edge-collaborative-inference-for-llm/benchmarkingjob.yaml
 ```
 
