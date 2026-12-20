@@ -71,7 +71,8 @@ def crop_past_key_values(past_key_values, end_pos):
     end_pos = int(end_pos)
     crop = getattr(past_key_values, "crop", None)
     if callable(crop):
-        crop(end_pos)
+        if end_pos < past_key_values.get_seq_length():
+            crop(end_pos - past_key_values.get_seq_length())
         return past_key_values
 
     if _crop_dynamic_cache_fields(past_key_values, end_pos):
