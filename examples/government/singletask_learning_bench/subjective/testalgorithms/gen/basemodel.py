@@ -12,25 +12,33 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from __future__ import absolute_import, division
+"""Generative base model for the subjective government benchmark.
 
-import os
-import tempfile
-import time
-import zipfile
+Answers each open-ended question with the local model, then asks an
+LLM judge to score the answer. The judge defaults to DeepSeek
+(DEEPSEEK_API_KEY) and can be repointed to any OpenAI-compatible API
+with the judge_base_url / judge_model hyperparameters and the
+JUDGE_API_KEY environment variable.
+
+The model is configurable through the algorithm hyperparameters, e.g.:
+
+    hyperparameters:
+      - model:
+          values:
+            - "Qwen/Qwen2-0.5B-Instruct"
+"""
+
 import logging
+import os
 
-import numpy as np
-import random
+import torch
 from tqdm import tqdm
-from sedna.common.config import Context
+
 from sedna.common.class_factory import ClassType, ClassFactory
 from core.common.log import LOGGER
-from openai import OpenAI
 
 from transformers import AutoModelForCausalLM, AutoTokenizer
-device = "cuda" # the device to load the model onto
-
+from openai import OpenAI
 
 logging.disable(logging.WARNING)
 
@@ -38,36 +46,55 @@ __all__ = ["BaseModel"]
 
 os.environ['BACKEND_TYPE'] = 'TORCH'
 
+DEFAULT_MODEL = "Qwen/Qwen2-0.5B-Instruct"
+
+
+def _load_model(model_name, device_map):
+    """Load the model; transformers >= 4.56 renamed torch_dtype to dtype."""
+    try:
+        return AutoModelForCausalLM.from_pretrained(
+            model_name, dtype="auto", device_map=device_map)
+    except TypeError:
+        return AutoModelForCausalLM.from_pretrained(
+            model_name, torch_dtype="auto", device_map=device_map)
+
 
 @ClassFactory.register(ClassType.GENERAL, alias="gen")
 class BaseModel:
 
     def __init__(self, **kwargs):
-        self.model = AutoModelForCausalLM.from_pretrained(
-            "/home/icyfeather/models/Qwen2-0.5B-Instruct",
-            torch_dtype="auto",
-            device_map="auto"
-        )
-        self.tokenizer = AutoTokenizer.from_pretrained("/home/icyfeather/models/Qwen2-0.5B-Instruct")
+        self.model_name = kwargs.get("model", DEFAULT_MODEL)
+        self.max_new_tokens = int(kwargs.get("max_new_tokens", 512))
+        self.judge_base_url = kwargs.get("judge_base_url", "https://api.deepseek.com")
+        self.judge_model = kwargs.get("judge_model", "deepseek-v4-flash")
+
+        if torch.cuda.is_available():
+            self.device = "cuda"
+        elif torch.backends.mps.is_available():
+            self.device = "mps"
+        else:
+            self.device = "cpu"
+        LOGGER.info("gen basemodel: loading %s on %s", self.model_name, self.device)
+
+        self.model = _load_model(self.model_name, "auto")
+        self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
 
     def train(self, train_data, valid_data=None, **kwargs):
-        LOGGER.info("BaseModel train")
-        
+        LOGGER.info("BaseModel doesn't need to train")
 
     def save(self, model_path):
-        LOGGER.info("BaseModel save")
+        LOGGER.info("BaseModel doesn't need to save")
 
     def predict(self, data, input_shape=None, **kwargs):
         LOGGER.info("BaseModel predict")
-        LOGGER.info(f"Dataset: {data.dataset_name}")
-        LOGGER.info(f"Description: {data.description}")
-        LOGGER.info(f"Data Level 1 Dim: {data.level_1_dim}")
-        LOGGER.info(f"Data Level 2 Dim: {data.level_2_dim}")
-        
+        LOGGER.info("Dataset: %s", data.dataset_name)
+        LOGGER.info("Description: %s", data.description)
+        LOGGER.info("Data Level 1 Dim: %s", data.level_1_dim)
+        LOGGER.info("Data Level 2 Dim: %s", data.level_2_dim)
+
         answer_list = []
         for line in tqdm(data.x, desc="Processing", unit="question"):
-            history = []
-            history.append({"role": "user", "content": line})
+            history = [{"role": "user", "content": line}]
             response = self._infer(history)
             answer_list.append(response)
 
@@ -76,44 +103,49 @@ class BaseModel:
         # evaluate by llm
         for index in tqdm(range(len(answer_list)), desc="Evaluating", ascii=False, ncols=75):
             prompt = data.judge_prompts[index] + answer_list[index]
-            judgement = self._openai_generate(prompt)
+            judgement = self._judge_generate(prompt)
             judgement_list.append(judgement)
 
         return judgement_list
 
     def load(self, model_url=None):
-        LOGGER.info("BaseModel load")
+        LOGGER.info("BaseModel doesn't need to load")
 
     def evaluate(self, data, model_path, **kwargs):
-        LOGGER.info("BaseModel evaluate")
-        
+        LOGGER.info("BaseModel doesn't need to evaluate")
+
     def _infer(self, messages):
         text = self.tokenizer.apply_chat_template(
             messages,
             tokenize=False,
             add_generation_prompt=True
         )
-        model_inputs = self.tokenizer([text], return_tensors="pt").to(device)
-        
+        model_inputs = self.tokenizer([text], return_tensors="pt").to(self.device)
+
         generated_ids = self.model.generate(
             model_inputs.input_ids,
-            max_new_tokens=512,
-            temperature = 0.1,
-            top_p = 0.9
+            max_new_tokens=self.max_new_tokens,
+            temperature=0.1,
+            top_p=0.9
         )
         generated_ids = [
             output_ids[len(input_ids):] for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
         ]
-        
+
         response = self.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
         return response
 
-
-    def _openai_generate(self, user_question, system=None):
-        key = os.getenv("DEEPSEEK_API_KEY")
-        if not key:
-            raise ValueError("You should set DEEPSEEK_API_KEY in your env.")
-        client = OpenAI(api_key=key, base_url="https://api.deepseek.com")
+    def _judge_generate(self, user_question, system=None):
+        key = os.getenv("JUDGE_API_KEY") or os.getenv("DEEPSEEK_API_KEY")
+        # the validator's mock runtime (IANVS_LLM_MOCK=1) intercepts the OpenAI
+        # client before any network call, so the key is only required for real runs
+        if not key and not os.environ.get("IANVS_LLM_MOCK"):
+            raise ValueError(
+                "Set JUDGE_API_KEY (or DEEPSEEK_API_KEY) in your environment for the LLM judge. "
+                "The judge defaults to DeepSeek; repoint it with the judge_base_url and "
+                "judge_model hyperparameters."
+            )
+        client = OpenAI(api_key=key, base_url=self.judge_base_url)
 
         messages = []
         if system:
@@ -121,11 +153,8 @@ class BaseModel:
         messages.append({"role": "user", "content": user_question})
 
         response = client.chat.completions.create(
-            model="deepseek-chat",
+            model=self.judge_model,
             messages=messages,
             stream=False
         )
-
-        res = response.choices[0].message.content
-
-        return res
+        return response.choices[0].message.content

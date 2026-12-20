@@ -1,0 +1,10 @@
+# Machine Learning Libraries
+transformers >= 4.46.0
+torch >= 2.0.0
+accelerate >= 1.0.0
+
+# Dataset provisioning (scripts/prepare_dataset.py)
+kagglehub >= 0.3.0
+
+# LLM judge for the subjective benchmark
+openai >= 1.0.0

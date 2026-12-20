@@ -16,3 +16,7 @@ algorithm:
       name: "gen"
       # the url address of python module; string type;
       url: "./examples/government/singletask_learning_bench/subjective/testalgorithms/gen/basemodel.py"
+      hyperparameters:
+        - model:
+            values:
+              - "Qwen/Qwen2-0.5B-Instruct"
