@@ -147,6 +147,13 @@ class BaseModel:
                 _img = Image.open(img_path).convert('RGB')
                 _depth = _img
 
+            eval_size = getattr(self.val_args, "eval_size", None)
+            if eval_size is not None:
+                if _img.size != eval_size:
+                    _img = _img.resize(eval_size, Image.BILINEAR)
+                if _depth.size != eval_size:
+                    _depth = _depth.resize(eval_size, Image.BILINEAR)
+
             sample = {'image': _img, 'depth': _depth, 'label': _img}
             del _img
             gc.collect()

@@ -69,11 +69,14 @@ class CropBlackArea(object):
         depth = sample['depth']
         mask = sample['label']
         width, height = img.size
-        # coordinate of the left, right, top, bottom boundary of the cropping region.
+        # Skip fixed Cityscapes crop on smaller domains (e.g. Synthia / Cloud-Robotics
+        # at 1280x760), otherwise PIL pads out-of-bounds pixels with 0 (road class).
         left = 140
         top = 30
         right = 2030
         bottom = 900
+        if width < right or height < bottom:
+            return {'image': img, 'depth': depth, 'label': mask}
         # crop
         img = img.crop((left, top, right, bottom))
         depth = depth.crop((left, top, right, bottom))

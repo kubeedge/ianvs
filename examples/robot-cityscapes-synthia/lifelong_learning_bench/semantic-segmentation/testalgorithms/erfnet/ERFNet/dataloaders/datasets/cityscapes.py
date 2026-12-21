@@ -45,28 +45,33 @@ class CityscapesSegmentation(data.Dataset):
                 self.disparities[split] = self.images[split]
 
             # data.y may be None during inference; handle gracefully
-            self.labels[split] = list(data.y) if (hasattr(data, "y") and data.y is not None) else None
+            if hasattr(data, "y") and data.y is not None:
+                self.labels[split] = [
+                    y[0] if not isinstance(y, str) and hasattr(y, "__getitem__") else y
+                    for y in data.y
+                ]
+            else:
+                self.labels[split] = None
 
-        # Handle plain list/tuple of paths
+        # Handle plain list/tuple/array of paths
         else:
             raw = list(data)
             if not raw:
                 raise ValueError(f"data is empty for split='{split}'.")
 
-            if isinstance(raw[0], (list, tuple)):
+            if isinstance(raw[0], (list, tuple, np.ndarray)):
+                self.images[split] = [img[0] for img in raw]
                 if len(raw[0]) >= 2:
-                    self.images[split] = [img[0] for img in raw]
                     self.disparities[split] = [img[1] for img in raw]
                 else:
-                    self.images[split] = [img[0] for img in raw]
                     self.disparities[split] = [img[0] for img in raw]
+                self.labels[split] = [img[0] for img in raw]
             else:
                 self.images[split] = raw
                 self.disparities[split] = raw
-
-            # A plain list is also how evaluation passes label paths
-            # (accuracy.py: make_data_loader(args, test_data=y_true)).
-            self.labels[split] = raw
+                # A plain list is also how evaluation passes label paths
+                # (accuracy.py: make_data_loader(args, test_data=y_true)).
+                self.labels[split] = raw
 
         self.ignore_index = 255
 
@@ -141,6 +146,14 @@ class CityscapesSegmentation(data.Dataset):
         return composed_transforms(sample)
 
     def transform_ts(self, sample):
+        eval_size = getattr(self.args, "eval_size", None)
+        if eval_size is not None:
+            if sample['image'].size != eval_size:
+                sample['image'] = sample['image'].resize(eval_size, Image.BILINEAR)
+            if sample['depth'].size != eval_size:
+                sample['depth'] = sample['depth'].resize(eval_size, Image.BILINEAR)
+            if sample['label'].size != eval_size:
+                sample['label'] = sample['label'].resize(eval_size, Image.NEAREST)
 
         composed_transforms = transforms.Compose([
             tr.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
