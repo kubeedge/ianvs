@@ -31,7 +31,7 @@ class CityscapesSegmentation(data.Dataset):
         # Handle BaseDataSource (has .x and .y attributes)
         if hasattr(data, "x"):
             raw_x = data.x
-            if not raw_x:
+            if len(raw_x) == 0:
                 raise ValueError(f"data.x is empty for split='{split}'.")
 
             self.images[split] = [img[0] for img in raw_x]
