@@ -1,8 +1,3 @@
-"""Regression tests for the ERFNet Cityscapes loader.
-
-Covers the BaseDataSource shapes from Sedna 0.6.x (multi-element object array,
-inference with data.y=None, plain list of label paths, and 2D numpy label arrays).
-"""
 import os
 import sys
 import types

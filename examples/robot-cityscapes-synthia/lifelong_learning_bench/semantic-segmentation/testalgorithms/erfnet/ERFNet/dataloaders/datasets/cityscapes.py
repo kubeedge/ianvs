@@ -23,12 +23,8 @@ class CityscapesSegmentation(data.Dataset):
         self.disparities_base = os.path.join(self.root, self.split, "depth", "cityscapes_real")
 
         if data is None:
-            raise ValueError(
-                f"CityscapesSegmentation requires a 'data' argument for split='{split}', but received None. "
-                "Ensure the dataset is correctly passed from the Ianvs/Sedna pipeline."
-            )
+            raise ValueError(f"data is None for split='{split}'.")
 
-        # Handle BaseDataSource (has .x and .y attributes)
         if hasattr(data, "x"):
             raw_x = data.x
             if len(raw_x) == 0:
@@ -37,14 +33,12 @@ class CityscapesSegmentation(data.Dataset):
             self.images[split] = [img[0] for img in raw_x]
 
             if len(raw_x[0]) == 1:
-                # Only RGB, no depth — reuse RGB as depth placeholder
                 self.disparities[split] = self.images[split]
             elif len(raw_x[0]) >= 2:
                 self.disparities[split] = [img[1] for img in raw_x]
             else:
                 self.disparities[split] = self.images[split]
 
-            # data.y may be None during inference; handle gracefully
             if hasattr(data, "y") and data.y is not None:
                 self.labels[split] = [
                     y[0] if not isinstance(y, str) and hasattr(y, "__getitem__") else y
@@ -53,7 +47,6 @@ class CityscapesSegmentation(data.Dataset):
             else:
                 self.labels[split] = None
 
-        # Handle plain list/tuple/array of paths
         else:
             raw = list(data)
             if not raw:
@@ -69,8 +62,6 @@ class CityscapesSegmentation(data.Dataset):
             else:
                 self.images[split] = raw
                 self.disparities[split] = raw
-                # A plain list is also how evaluation passes label paths
-                # (accuracy.py: make_data_loader(args, test_data=y_true)).
                 self.labels[split] = raw
 
         self.ignore_index = 255

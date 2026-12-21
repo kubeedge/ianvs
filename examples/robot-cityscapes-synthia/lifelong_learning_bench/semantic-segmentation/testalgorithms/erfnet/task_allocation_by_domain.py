@@ -23,10 +23,6 @@ class TaskAllocationByOrigin:
         self.origins = kwargs.get(
             "origins", ["Cityscapes", "Synthia", "Cloud-Robotics"]
         )
-        # sedna-0.6.0.1 (dict config) passes task_extractor to __init__,
-        # while sedna-0.6.0.2 (instance passed by Ianvs core) also passes it
-        # to __call__. Fall back to the same origin->index order used by
-        # TaskDefinitionByOrigin if neither supplies one.
         self.task_extractor = (
             task_extractor
             if task_extractor is not None
@@ -34,11 +30,7 @@ class TaskAllocationByOrigin:
         )
 
     def __call__(self, samples: BaseDataSource, task_extractor=None):
-        extractor = (
-            task_extractor if task_extractor is not None else self.task_extractor
-        )
-        if extractor is None:
-            extractor = {origin: idx for idx, origin in enumerate(self.origins)}
+        extractor = task_extractor if task_extractor is not None else self.task_extractor
 
         if self.default_origin:
             return samples, [int(extractor.get(self.default_origin))] * len(samples.x)

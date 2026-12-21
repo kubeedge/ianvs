@@ -252,7 +252,7 @@ class Trainer(object):
             else:
                 output = self.model(image, self.current_domain)
 
-            output = torch.tensor(output, dtype=torch.float32)
+            output = output.float()
             target[target > self.nclass[self.current_domain]-1] = 255
 
             target = self.my_to_label(target)
@@ -267,7 +267,6 @@ class Trainer(object):
                 image, max(self.current_domain-1, 0))
             loss = self.criterion(output, target)
 
-            loss.requires_grad_(True)
             loss.backward()
             self.optimizer.step()
 
@@ -371,8 +370,8 @@ class Trainer(object):
     def print_domain_info(self):
 
         domain_map = {
-            0: "Synthia",
-            1: "CityScapes",
+            0: "Cityscapes",
+            1: "Synthia",
             2: "Cloud-Robotics"
         }
 

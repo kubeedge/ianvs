@@ -4,27 +4,20 @@ Welcome to Ianvs! Ianvs aims to test the performance of distributed synergy AI s
 in order to facilitate more efficient and effective development. This semantic segmentation scenario quick start guides you how to test your class incremental algorithm on Ianvs.
 
 Before using Ianvs, you might want to have the device ready:
-- One machine is all you need (laptop, VM, or Google Colab with GPU for faster runs; CPU auto-detection is enabled)
+- One machine (laptop, VM, or Google Colab with GPU; CPU is auto-detected)
 - 2 CPUs or more
-- 4GB+ free memory, depends on algorithm and simulation setting
-- 10GB+ free disk space (more if downloading full datasets)
-- Internet connection for GitHub and pip, etc
-- Python 3.8+ recommended
+- 4GB+ free memory
+- 10GB+ free disk space (more for full datasets)
+- Internet connection
+- Python 3.8+
 
 ## Step 1. Ianvs Preparation
 
-Clone Ianvs:
+Clone Ianvs and install dependencies. Install `sedna-0.6.0.2-py3-none-any.whl` explicitly rather than `./resources/third_party/*`, since that directory also contains `0.6.0.1`.
 
 ```shell
 git clone https://github.com/kubeedge/ianvs.git
 cd ianvs
-```
-
-Install dependencies. **Important:** install `sedna-0.6.0.2-py3-none-any.whl` explicitly (do not run `pip install ./resources/third_party/*`, as that directory contains both `0.6.0.1` and `0.6.0.2`):
-
-```shell
-# On Linux / Colab:
-# sudo apt-get update && sudo apt-get install -y libgl1
 
 python -m pip install --upgrade pip
 python -m pip install ./resources/third_party/sedna-0.6.0.2-py3-none-any.whl
@@ -33,52 +26,35 @@ python -m pip install -r examples/robot-cityscapes-synthia/lifelong_learning_ben
 python -m pip install -e .
 ```
 
+On Linux/Colab, install `libgl1` first if OpenCV fails to load (`apt-get update && apt-get install -y libgl1`).
+
 ## Step 2. Dataset Preparation
 
-The `robot-cityscapes-synthia` benchmark combines three source datasets (you can use a subset for quick evaluation):
+This benchmark combines three datasets (a subset can be used for evaluation):
+- Cloud-Robotics: https://www.kaggle.com/datasets/kubeedgeianvs/cloud-robotics
+- Cityscapes: https://www.cityscapes-dataset.com/
+- Synthia: https://synthia-dataset.net/
 
-1. **Cloud-Robotics:** https://www.kaggle.com/datasets/kubeedgeianvs/cloud-robotics
-2. **Cityscapes:** https://www.cityscapes-dataset.com/
-3. **Synthia:** https://synthia-dataset.net/
-
-Arrange your combined dataset (or subset) so each file path contains its domain name (`Cityscapes`, `Synthia`, or `Cloud-Robotics`), which `TaskDefinitionByDomain` and `TaskAllocationByDomain` match against:
+Keep each domain name (`Cityscapes`, `Synthia`, `Cloud-Robotics`) in its image paths so `TaskDefinitionByDomain` and `TaskAllocationByDomain` can group samples:
 
 ```text
 dataset/mdil-ss/
-├── train/
-│   ├── Cityscapes/{rgb,label}/
-│   ├── Synthia/{rgb,label}/
-│   └── Cloud-Robotics/{rgb,label}/
-├── test/
-│   ├── Cityscapes/{rgb,label}/
-│   ├── Synthia/{rgb,label}/
-│   └── Cloud-Robotics/{rgb,label}/
-├── train-index.txt
-└── test-index.txt
+  train/{Cityscapes,Synthia,Cloud-Robotics}/{rgb,label}/
+  test/{Cityscapes,Synthia,Cloud-Robotics}/{rgb,label}/
+  train-index.txt
+  test-index.txt
 ```
 
-Each line in `train-index.txt` / `test-index.txt` has the format:
+Each index line is `<rgb_path> <label_path>`. Update `train_index` and `test_index` in `testenv/testenv.yaml` to match your index files.
 
-```text
-<path_to_rgb_image> <path_to_label_image>
-```
+Notes on combining the three datasets:
+- Cityscapes is `2048x1024`, while Synthia and Cloud-Robotics are `1280x760`. `CropBlackArea` skips the Cityscapes crop box on smaller images, and `ValArgs.eval_size` resizes evaluation inputs to `(1280, 760)` so cross-domain predictions stack cleanly.
+- Cityscapes/Synthia labels are 8-bit (`L`) and Cloud-Robotics labels are 16-bit (`I;16`).
+- `train.py` clamps label IDs above `num_class[domain] - 1` (`[13, 30, 30]`) to `255`.
 
-Point `train_index` and `test_index` in `testenv/testenv.yaml` to your index files.
+## Step 3. Model Preparation
 
-### Dataset Compatibility Notes
-
-When combining the three datasets, keep these differences in mind:
-- **Resolutions differ:** Cityscapes images are `2048×1024`; Synthia and Cloud-Robotics are `1280×760`.
-  - `CropBlackArea` skips the fixed Cityscapes crop `(140, 30, 2030, 900)` on smaller images to avoid zero-padding labels with class `0` (road).
-  - `ValArgs.eval_size = (1280, 760)` resizes evaluation images (`BILINEAR`) and masks (`NEAREST`) to a common stride-8-compatible size so Sedna's `DefaultInferenceIntegrate` can stack predictions across domains without NumPy inhomogeneous-shape errors.
-- **Label bit depth differs:** Cityscapes and Synthia masks are 8-bit (`L` / `uint8`); Cloud-Robotics masks are 16-bit (`I;16` / `uint16`). Both load cleanly through PIL/NumPy into float tensors.
-- **Label ID ranges differ:** With `num_class = [13, 30, 30]`, `train.py` clamps any label ID greater than `num_class[domain] - 1` to `255` (ignore index).
-
-## Step 3. Model Preparation (WACV 2022 `erfnet_RA_parallel.py`)
-
-`ERFNet/train.py` and `ERFNet/eval.py` import `from models.erfnet_RA_parallel import Net as Net_RAP`. Because the upstream WACV 2022 repository (`prachigarg23/MDIL-SS`) has no license file, that source file is **not** vendored in Ianvs.
-
-Before running the benchmark, download it locally (do **not** commit it to the repository):
+`ERFNet/train.py` and `ERFNet/eval.py` import `models.erfnet_RA_parallel.Net`, which comes from `prachigarg23/MDIL-SS` (WACV 2022). Because that repository has no license, the file is not included in Ianvs. Download it locally before running (it is listed in `.gitignore`):
 
 ```shell
 curl -L \
@@ -86,18 +62,16 @@ curl -L \
   -o examples/robot-cityscapes-synthia/lifelong_learning_bench/semantic-segmentation/testalgorithms/erfnet/ERFNet/models/erfnet_RA_parallel.py
 ```
 
-`basemodel.py` adds `ERFNet/` to `sys.path` automatically, so no manual `export PYTHONPATH=...` is needed.
+`basemodel.py` adds `ERFNet/` to `sys.path` automatically, so no `export PYTHONPATH` is required.
 
 ## Step 4. Ianvs Execution and Presentation
 
-If your index files contain **absolute** paths, set `DATA_PATH_PREFIX=/` (otherwise Sedna prepends `/home/data` to the knowledge-base index path from round 1 onward):
+If your index files use absolute paths, set `DATA_PATH_PREFIX=/`:
 
 ```shell
 export DATA_PATH_PREFIX=/
 ianvs -f examples/robot-cityscapes-synthia/lifelong_learning_bench/semantic-segmentation/benchmarkingjob.yaml
 ```
-
-CUDA is auto-detected in `ERFNet/utils/args.py`, so the same command runs on GPU (e.g. Google Colab) or CPU (e.g. macOS).
 
 Results are printed to the console and saved under the `workspace` directory configured in `benchmarkingjob.yaml`.
 
@@ -109,6 +83,6 @@ The final output might look like this:
 
 # What is next
 
-If any problems happen, refer to [the issue page on GitHub](https://github.com/kubeedge/ianvs/issues) for help and feel free to raise a new issue.
+If any problems happen, refer to [the issue page on GitHub](https://github.com/kubeedge/ianvs/issues) for help and are also welcome to raise any new issue.
 
 Enjoy your journey on Ianvs!

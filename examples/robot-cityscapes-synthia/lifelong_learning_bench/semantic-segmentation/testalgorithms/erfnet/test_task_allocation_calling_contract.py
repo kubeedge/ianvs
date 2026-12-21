@@ -1,28 +1,18 @@
-"""
-Regression test for the Sedna calling contract fixed in issue #473.
-
-Covers both Sedna wheels in resources/third_party/:
-- sedna-0.6.0.1 (dict config): TaskAllocationByOrigin(task_extractor=...)(samples=...)
-- sedna-0.6.0.2 (instance passed by Ianvs core):
-  TaskAllocationByOrigin()(task_extractor=..., samples=...)
-"""
 import unittest
 
 from task_allocation_by_domain import TaskAllocationByOrigin
 
 
 class _MockBaseDataSource:
-    """Minimal stand-in for sedna.datasources.BaseDataSource."""
-
     def __init__(self, paths):
         self.x = [(p,) for p in paths]
 
 
 class TestSednaCallingContract(unittest.TestCase):
-    def test_task_extractor_passed_via_init_not_call(self):
-        """sedna-0.6.0.1 / dict-config pattern: task_extractor in __init__."""
-        task_extractor = {"Synthia": 0, "Cityscapes": 1, "Cloud-Robotics": 2}
-        stp = TaskAllocationByOrigin(task_extractor=task_extractor)
+    def test_task_extractor_passed_via_init(self):
+        stp = TaskAllocationByOrigin(
+            task_extractor={"Synthia": 0, "Cityscapes": 1, "Cloud-Robotics": 2}
+        )
         samples = _MockBaseDataSource([
             "/data/Synthia/img_001.png",
             "/data/Cityscapes/img_002.png",
@@ -34,8 +24,7 @@ class TestSednaCallingContract(unittest.TestCase):
         self.assertIs(returned_samples, samples)
         self.assertEqual(allocations, [0, 1, 2])
 
-    def test_task_extractor_passed_via_call_sedna_0602(self):
-        """sedna-0.6.0.2 / instance pattern: task_extractor passed to __call__."""
+    def test_task_extractor_passed_via_call(self):
         stp = TaskAllocationByOrigin()
         samples = _MockBaseDataSource([
             "/data/Cityscapes/img_001.png",
@@ -51,8 +40,7 @@ class TestSednaCallingContract(unittest.TestCase):
         self.assertIs(returned_samples, samples)
         self.assertEqual(allocations, [0, 1, 2])
 
-    def test_missing_task_extractor_matches_task_definition_default(self):
-        """Fallback mapping matches TaskDefinitionByOrigin default order."""
+    def test_default_task_extractor_order(self):
         stp = TaskAllocationByOrigin(task_extractor=None)
         samples = _MockBaseDataSource([
             "/data/Cityscapes/img_001.png",

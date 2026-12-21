@@ -44,10 +44,6 @@ class ValArgs:
         self.workers = 0
         self.base_size = 1024
         self.crop_size = 768
-        # Common (width, height) for evaluation so mixed-resolution domains
-        # (Cityscapes 2048x1024, Synthia/Cloud-Robotics 1280x760) produce
-        # uniform prediction shapes for Sedna's DefaultInferenceIntegrate.
-        # Both dimensions must be divisible by 8 (ERFNet stride factor).
         self.eval_size = (1280, 760)
         self.batch_size = 6
         self.val_batch_size = 1
