@@ -105,7 +105,7 @@ class Trainer(object):
                     "=> no checkpoint found at '{}'" .format(args.resume))
             print(f"Training: load model from {args.resume}")
             checkpoint = torch.load(
-                args.resume, map_location=torch.device('cuda:0'))
+                args.resume, map_location=torch.device('cuda:0' if args.cuda else 'cpu'))
             args.start_epoch = checkpoint['epoch']
 
             self.model.load_state_dict(checkpoint['state_dict'], False)
