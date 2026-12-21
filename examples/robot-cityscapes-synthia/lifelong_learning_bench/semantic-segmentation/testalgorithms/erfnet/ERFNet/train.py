@@ -260,7 +260,8 @@ class Trainer(object):
                 target, 255, self.nclass[self.current_domain] - 1)
 
             target = target.squeeze(0)
-            target = target.cuda(self.gpu_ids)
+            if self.args.cuda:
+                target = target.cuda(self.gpu_ids)
 
             outputs_prev_task = self.model(
                 image, max(self.current_domain-1, 0))
