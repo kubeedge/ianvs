@@ -296,11 +296,15 @@ class SimulationController:
             result = json.loads(terminated.get("message", ""))
         except ValueError:
             return {}
+        if not isinstance(result, dict):
+            return {}
         if result.get("result_file"):
             try:
                 with open(os.path.join(output_dir, RESULT_FILE), encoding="utf-8") as file:
                     result = json.load(file)
             except (OSError, ValueError):
+                return {}
+            if not isinstance(result, dict):
                 return {}
         return result
 

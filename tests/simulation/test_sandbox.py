@@ -251,11 +251,21 @@ class ControllerResultTest(unittest.TestCase):
                   "OOM_FAILURE"),
                  ({"reason": "Error", "exitCode": 1, "message": json.dumps(
                      {"status": "EXEC_FAILURE", "error": "boom"})}, "EXEC_FAILURE"),
-                 ({"reason": "Error", "exitCode": 1, "message": "Traceback ..."}, "EXEC_FAILURE"))
+                 ({"reason": "Error", "exitCode": 1, "message": "Traceback ..."}, "EXEC_FAILURE"),
+                 ({"reason": "Error", "exitCode": 1, "message": "null"}, "EXEC_FAILURE"),
+                 ({"reason": "Error", "exitCode": 1, "message": "[1, 2]"}, "EXEC_FAILURE"))
         for terminated, status in cases:
             with self.assertRaises(JobFailure) as ctx:
                 SimulationController._result(terminated, "/out", (1024, 1))
             self.assertEqual(ctx.exception.status, status)
+
+        with tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(out, runner.RESULT_FILE), "w", encoding="utf-8") as file:
+                file.write("null")
+            message = json.dumps({"status": "SUCCESS", "result_file": runner.RESULT_FILE})
+            with self.assertRaises(JobFailure) as ctx:
+                SimulationController._result({"exitCode": 0, "message": message}, out, (1024, 1))
+            self.assertEqual(ctx.exception.status, "EXEC_FAILURE")
 
 
 class ControllerRunTest(unittest.TestCase):
