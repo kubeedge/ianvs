@@ -66,12 +66,17 @@ curl -L \
 
 ## Step 4. Ianvs Execution and Presentation
 
-If your index files use absolute paths, set `DATA_PATH_PREFIX=/`:
+Run the example with the helper script. It works from any directory (it switches to the repo root itself) on macOS, Linux and Colab:
 
 ```shell
-export DATA_PATH_PREFIX=/
-ianvs -f examples/robot-cityscapes-synthia/lifelong_learning_bench/semantic-segmentation/benchmarkingjob.yaml
+bash examples/robot-cityscapes-synthia/lifelong_learning_bench/semantic-segmentation/run_benchmark.sh
 ```
+
+By default the workspace is `<repo>/ianvs-workspace/mdil-ss/lifelong_learning_bench`; set `IANVS_WORKSPACE=/absolute/path` to change it. The dataset is expected at `<repo>/dataset/mdil-ss/`; if it lives elsewhere, set `IANVS_DATASET_DIR=/absolute/path/to/the/folder/containing/mdil-ss`. To use differently named index files, set `IANVS_TRAIN_INDEX` and `IANVS_TEST_INDEX` (absolute paths).
+
+Why not plain `ianvs -f benchmarkingjob.yaml`? From round 1 on, Sedna joins `DATA_PATH_PREFIX` (default `/home/data`) onto the previous round's knowledge-base index. Ianvs core compensates for this only when that path is absolute, so a relative `workspace:` makes later rounds silently lose `index.pkl`. The script passes an absolute workspace and absolute dataset paths through temporary copies of the YAMLs. To run `ianvs -f` yourself, set `workspace:` in `benchmarkingjob.yaml` to an absolute path.
+
+This example needs the Ianvs core from this repository. Install it with `python -m pip install -e .` from the repo root; an older installed copy lacks the lifelong-learning support the example relies on, and the script stops with a message if it detects one.
 
 Results are printed to the console and saved under the `workspace` directory configured in `benchmarkingjob.yaml`.
 

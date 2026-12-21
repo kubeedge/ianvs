@@ -163,3 +163,6 @@ examples/imagenet/multiedge_inference_bench/testalgorithms/automatic/profiler_re
 /multiedge_inference_bench/
 
 examples/robot-cityscapes-synthia/lifelong_learning_bench/semantic-segmentation/testalgorithms/erfnet/ERFNet/models/erfnet_RA_parallel.py
+
+# Output of examples/robot-cityscapes-synthia run_benchmark.sh
+/ianvs-workspace/
