@@ -192,9 +192,8 @@ def image_merge(image, label, save_name):
 def load_my_state_dict(model, state_dict):
     own_state = model.state_dict()
     for name, param in state_dict.items():
-        if name not in own_state:
-            continue
-        else:
-            own_state[name].copy_(param)
+        key = name[7:] if name.startswith('module.') else name
+        if key in own_state and own_state[key].shape == param.shape:
+            own_state[key].copy_(param)
 
     return model

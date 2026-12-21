@@ -75,9 +75,14 @@ class BaseModel:
                         1) or epoch == self.trainer.args.epochs -
                     1):
                 is_best = False
+                model_state = (
+                    self.trainer.model.module
+                    if hasattr(self.trainer.model, 'module')
+                    else self.trainer.model
+                ).state_dict()
                 self.train_model_url = self.trainer.saver.save_checkpoint({
                     'epoch': epoch + 1,
-                    'state_dict': self.trainer.model.state_dict(),
+                    'state_dict': model_state,
                     'optimizer': self.trainer.optimizer.state_dict(),
                     'best_pred': self.trainer.best_pred,
                 }, is_best)
@@ -89,7 +94,7 @@ class BaseModel:
         if len(data) > 10:
             print("predict start for big data")
             my_kwargs = {'num_workers': self.val_args.workers,
-                         'pin_memory': True}
+                         'pin_memory': self.val_args.cuda}
             _, _, self.validator.test_loader, _ = make_data_loader(
                 self.val_args, test_data=data, **my_kwargs)
         else:
@@ -99,7 +104,7 @@ class BaseModel:
             if type(data) is np.ndarray:
                 data = data.tolist()
             self.validator.test_loader = DataLoader(data, batch_size=self.val_args.test_batch_size, shuffle=False,
-                                                    pin_memory=True)
+                                                    pin_memory=self.val_args.cuda)
 
         return self.validator.validate()
 
@@ -119,7 +124,7 @@ class BaseModel:
         if model_url:
             print("load model url: ", model_url)
             self.validator.new_state_dict = torch.load(
-                model_url, map_location=torch.device("cpu"))
+                model_url, map_location=torch.device("cpu"), weights_only=False)
             self.train_args.resume = model_url
         else:
             raise Exception("model url does not exist.")

@@ -53,7 +53,7 @@ class Trainer(object):
             pass
 
         # Define Dataloader
-        kwargs = {'num_workers': args.workers, 'pin_memory': True}
+        kwargs = {'num_workers': args.workers, 'pin_memory': args.cuda}
         self.train_loader, self.val_loader, self.test_loader, _ = make_data_loader(args, train_data=train_data,
                                                                                    valid_data=valid_data, **kwargs)
 
@@ -105,10 +105,17 @@ class Trainer(object):
                     "=> no checkpoint found at '{}'" .format(args.resume))
             print(f"Training: load model from {args.resume}")
             checkpoint = torch.load(
-                args.resume, map_location=torch.device('cuda:0' if args.cuda else 'cpu'))
+                args.resume,
+                map_location=torch.device('cuda:0' if args.cuda else 'cpu'),
+                weights_only=False)
             args.start_epoch = checkpoint['epoch']
 
-            self.model.load_state_dict(checkpoint['state_dict'], False)
+            state_dict = {
+                (k[7:] if k.startswith('module.') else k): v
+                for k, v in checkpoint['state_dict'].items()
+            }
+            target_model = self.model.module if hasattr(self.model, 'module') else self.model
+            target_model.load_state_dict(state_dict, False)
 
             if not args.ft:
                 self.optimizer.load_state_dict(checkpoint['optimizer'])
@@ -300,9 +307,10 @@ class Trainer(object):
         print('Loss: %.3f' % train_loss)
 
         # save checkpoint every epoch
+        model_state = (self.model.module if hasattr(self.model, 'module') else self.model).state_dict()
         checkpoint_path = self.saver.save_checkpoint({
             'epoch': epoch + 1,
-            'state_dict': self.model.state_dict(),
+            'state_dict': model_state,
             'optimizer': self.optimizer.state_dict(),
             'best_pred': self.best_pred,
         }, True)
@@ -360,9 +368,10 @@ class Trainer(object):
         if new_pred > self.best_pred:
             is_best = True
             self.best_pred = new_pred
+            model_state = (self.model.module if hasattr(self.model, 'module') else self.model).state_dict()
             self.saver.save_checkpoint({
                 'epoch': epoch + 1,
-                'state_dict': self.model.state_dict(),
+                'state_dict': model_state,
                 'optimizer': self.optimizer.state_dict(),
                 'best_pred': self.best_pred,
             }, is_best)
