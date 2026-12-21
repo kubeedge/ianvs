@@ -64,7 +64,9 @@ class CityscapesSegmentation(data.Dataset):
                 self.images[split] = raw
                 self.disparities[split] = raw
 
-            self.labels[split] = None
+            # A plain list is also how evaluation passes label paths
+            # (accuracy.py: make_data_loader(args, test_data=y_true)).
+            self.labels[split] = raw
 
         self.ignore_index = 255
 
