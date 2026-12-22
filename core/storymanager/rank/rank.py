@@ -54,6 +54,9 @@ class Rank:
     def _parse_config(self, config):
         for attribute, value in config.items():
             if attribute in self.__dict__:
+                # mode and method are optional, so keep the default of a missing one
+                if attribute == "visualization" and isinstance(value, dict):
+                    value = {**self.visualization, **value}
                 self.__dict__[attribute] = value
 
         self._check_fields()
