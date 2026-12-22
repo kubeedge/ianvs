@@ -43,8 +43,12 @@ class TaskDefinitionByOrigin:
             category.y = []
 
         for i in range(samples.num_examples()):
-            for category in categories:
-                if category in x_data[i][0]:
+            _x = x_data[i]
+            _path = _x if isinstance(_x, str) else _x[0]
+            _parts = _path.replace("\\", "/").split("/")
+            _ordered = [c for c in categories if c in _parts] + [c for c in categories if c not in _parts]
+            for category in _ordered:
+                if category in _parts or category in _path:
                     data_sources[category].x.append(x_data[i])
                     data_sources[category].y.append(y_data[i])
                     break

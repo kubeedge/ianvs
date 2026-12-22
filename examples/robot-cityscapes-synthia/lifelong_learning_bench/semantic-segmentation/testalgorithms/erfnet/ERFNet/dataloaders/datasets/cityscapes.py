@@ -81,22 +81,15 @@ class CityscapesSegmentation(data.Dataset):
     def __getitem__(self, index):
         img_path = self.images[self.split][index].rstrip()
         disp_path = self.disparities[self.split][index].rstrip()
-        try:
-            labels = self.labels[self.split]
-            if labels is not None:
-                lbl_path = labels[index].rstrip()
-                _img = Image.open(img_path).convert('RGB')
-                _depth = Image.open(disp_path)
-                _target = Image.open(lbl_path)
-                sample = {'image': _img, 'depth': _depth, 'label': _target}
-            else:
-                _img = Image.open(img_path).convert('RGB')
-                _depth = Image.open(disp_path)
-                sample = {'image': _img, 'depth': _depth, 'label': _img}
-        except Exception:
-            _img = Image.open(img_path).convert('RGB')
-            _depth = Image.open(disp_path)
-            sample = {'image': _img, 'depth': _depth, 'label': _img}
+        labels = self.labels[self.split]
+        _img = Image.open(img_path).convert('RGB')
+        _depth = Image.open(disp_path)
+        if labels is not None:
+            _target = Image.open(labels[index].rstrip())
+        else:
+            # inference: no ground truth available, the image doubles as a placeholder label
+            _target = _img
+        sample = {'image': _img, 'depth': _depth, 'label': _target}
 
         if self.split == 'train':
             return self.transform_tr(sample)

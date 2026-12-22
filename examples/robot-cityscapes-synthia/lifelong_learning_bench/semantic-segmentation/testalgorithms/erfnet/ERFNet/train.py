@@ -115,7 +115,12 @@ class Trainer(object):
                 for k, v in checkpoint['state_dict'].items()
             }
             target_model = self.model.module if hasattr(self.model, 'module') else self.model
-            target_model.load_state_dict(state_dict, False)
+            incompatible = target_model.load_state_dict(state_dict, False)
+            n_total = len(target_model.state_dict())
+            print(f"Training: checkpoint load, model tensors missing in checkpoint: "
+                  f"{len(incompatible.missing_keys)}/{n_total}, unexpected: {len(incompatible.unexpected_keys)}")
+            if n_total and len(incompatible.missing_keys) == n_total:
+                raise RuntimeError("Training: no checkpoint tensor matched the model; wrong checkpoint?")
 
             if not args.ft:
                 self.optimizer.load_state_dict(checkpoint['optimizer'])

@@ -45,10 +45,16 @@ class TaskAllocationByOrigin:
                 else _x
             )
             sample_origin = None
+            parts = sample_path.replace("\\", "/").split("/")
             for category in categories:
-                if category in sample_path:
+                if category in parts:
                     sample_origin = category
                     break
+            if sample_origin is None:
+                for category in categories:
+                    if category in sample_path:
+                        sample_origin = category
+                        break
             if sample_origin is None:
                 sample_origin = self.default_origin if self.default_origin else categories[0]
             sample_origins.append(sample_origin)

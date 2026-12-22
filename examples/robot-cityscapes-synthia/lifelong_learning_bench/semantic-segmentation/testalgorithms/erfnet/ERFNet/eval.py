@@ -191,9 +191,21 @@ def image_merge(image, label, save_name):
 # custom function to load model when not all dict elements
 def load_my_state_dict(model, state_dict):
     own_state = model.state_dict()
+    loaded, skipped = 0, []
     for name, param in state_dict.items():
         key = name[7:] if name.startswith('module.') else name
         if key in own_state and own_state[key].shape == param.shape:
             own_state[key].copy_(param)
+            loaded += 1
+        else:
+            skipped.append(name)
+
+    if loaded == 0:
+        raise RuntimeError(
+            "load_my_state_dict: no tensor of the checkpoint matched the model "
+            f"({len(state_dict)} checkpoint tensors); wrong or incompatible checkpoint?")
+    if skipped:
+        print(f"load_my_state_dict: loaded {loaded} tensors, skipped {len(skipped)} "
+              f"(missing in model or shape mismatch), e.g. {skipped[:3]}")
 
     return model
