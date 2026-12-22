@@ -83,11 +83,13 @@ On CPU-only machines a run is slow (Apple-silicon GPUs/MPS are not used); for fu
 
 Training writes a checkpoint every epoch to a new `experiment_*` folder under the system temp directory (`<tmpdir>/cityscapes/erfnet_RA_parallel/`) and does not delete old ones, and each round also writes model files into the workspace. If a run fails with `ios_base::clear: unspecified iostream_category error`, check free disk space first and delete old `experiment_*` folders and old workspaces.
 
-The final output might look like this:
+Example output (Google Colab, Tesla T4; the 900-train / 300-test subset of the combined dataset; `epochs` set to 2 in `test_algorithm.yaml` instead of the default 1; models trained from scratch; about 40 minutes). The columns `task_definition-origins`, `task_allocation-origins`, `time` and `url` are omitted here:
 
-| rank |        algorithm         |          Task_Avg_Acc     |         BWT          |         FWT          |     paradigm     | basemodel |    task_definition     |    task_allocation     | basemodel-learning_rate | basemodel-epochs |           task_definition-origins           |           task_allocation-origins           |         time        |                                                                url                                                               |
-|:----:|:------------------------:|:--------------------:|:--------------------:|:--------------------:|:----------------:|:---------:|:----------------------:|:----------------------:|:-----------------------:|:----------------:|:-----------------------------------------:|:-----------------------------------------:|:-------------------:|:-------------------------------------------------------------------------------------------------------------------------------:|
-|  1   | erfnet_lifelong_learning |  0.027414088670437726 | 0.010395591126145793 | 0.002835451693721201 | lifelonglearning | BaseModel | TaskDefinitionByDomain | TaskAllocationByDomain |         0.0001          |        1         | ['Cityscapes', 'Synthia', 'Cloud-Robotics'] | ['Cityscapes', 'Synthia', 'Cloud-Robotics'] | 2023-09-26 20:13:21 | ./ianvs-workspace/mdil-ss/lifelong_learning_bench/benchmarkingjob/erfnet_lifelong_learning/3a8c73ba-5c64-11ee-8ebd-b07b25dd6922 |
+| rank | algorithm | accuracy | BWT | FWT | paradigm | basemodel | task_definition | task_allocation | basemodel-learning_rate | basemodel-epochs |
+|:----:|:---------:|:--------:|:---:|:---:|:--------:|:---------:|:---------------:|:---------------:|:-----------------------:|:----------------:|
+| 1 | erfnet_lifelong_learning | 0.00978 | 0.00074 | 0.00185 | lifelonglearning | BaseModel | TaskDefinitionByDomain | TaskAllocationByDomain | 0.0001 | 2 |
+
+The scores are close to zero because the subset is small and training is short and starts from random weights. This run checks that the pipeline works end to end; it does not reproduce the accuracy reported in the MDIL-SS paper, and it does not use the paper's released checkpoints (those cover Cityscapes/BDD/IDD with 20/20/27 classes, while this example uses 13/30/30).
 
 # What is next
 
