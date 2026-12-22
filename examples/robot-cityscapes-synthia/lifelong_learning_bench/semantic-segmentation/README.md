@@ -35,17 +35,16 @@ This benchmark combines three datasets (a subset can be used for evaluation):
 - Cityscapes: https://www.cityscapes-dataset.com/
 - Synthia: https://synthia-dataset.net/
 
-Keep each domain name (`Cityscapes`, `Synthia`, `Cloud-Robotics`) in its image paths so `TaskDefinitionByDomain` and `TaskAllocationByDomain` can group samples:
+Keep each domain name (`Cityscapes`, `Synthia`, `Cloud-Robotics`) as a folder name in its image paths so `TaskDefinitionByDomain` and `TaskAllocationByDomain` can group samples:
 
 ```text
 dataset/mdil-ss/
-  train/{Cityscapes,Synthia,Cloud-Robotics}/{rgb,label}/
-  test/{Cityscapes,Synthia,Cloud-Robotics}/{rgb,label}/
-  train-index.txt
-  test-index.txt
+  Cityscapes/  Synthia/  Cloud-Robotics/    # images and labels, one folder per domain
+  train/mdil-ss-train-index-small.txt
+  test/mdil-ss-test-index-small.txt
 ```
 
-Each index line is `<rgb_path> <label_path>`. Update `train_index` and `test_index` in `testenv/testenv.yaml` to match your index files.
+Each index line is `<rgb_path> <label_path>`. Relative paths are resolved from the folder that contains the index file (for example `../Cityscapes/leftImg8bit/...` from `train/`), so a custom index file must sit in a sibling folder of the domain folders or use absolute paths. Domain folder names must match exactly (`Cityscapes`, `Synthia`, `Cloud-Robotics`). Update `train_index` and `test_index` in `testenv/testenv.yaml` to match your index files.
 
 Notes on combining the three datasets:
 - Cityscapes is `2048x1024`, while Synthia and Cloud-Robotics are `1280x760`. `CropBlackArea` skips the Cityscapes crop box on smaller images, and `ValArgs.eval_size` resizes evaluation inputs to `(1280, 760)` so cross-domain predictions stack cleanly.
@@ -57,7 +56,7 @@ Notes on combining the three datasets:
 `ERFNet/train.py` and `ERFNet/eval.py` import `models.erfnet_RA_parallel.Net`, which comes from `prachigarg23/MDIL-SS` (WACV 2022). Because that repository has no license, the file is not included in Ianvs. Download it locally before running (it is listed in `.gitignore`):
 
 ```shell
-curl -L \
+curl -fL \
   https://raw.githubusercontent.com/prachigarg23/MDIL-SS/main/models/erfnet_RA_parallel.py \
   -o examples/robot-cityscapes-synthia/lifelong_learning_bench/semantic-segmentation/testalgorithms/erfnet/ERFNet/models/erfnet_RA_parallel.py
 ```
@@ -79,6 +78,8 @@ Why not plain `ianvs -f benchmarkingjob.yaml`? From round 1 on, Sedna joins `DAT
 This example needs the Ianvs core from this repository. Install it with `python -m pip install -e .` from the repo root; an older installed copy lacks the lifelong-learning support the example relies on, and the script stops with a message if it detects one.
 
 Results are printed to the console and saved under the `workspace` directory configured in `benchmarkingjob.yaml`.
+
+On CPU-only machines a run is slow (Apple-silicon GPUs/MPS are not used); for full-size runs use a CUDA GPU, for example a Colab GPU runtime. To smoke-test the pipeline quickly, point `IANVS_TRAIN_INDEX` / `IANVS_TEST_INDEX` at tiny index files (a few lines per domain) placed next to the real ones.
 
 The final output might look like this:
 

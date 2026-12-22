@@ -57,6 +57,12 @@ sed -e "s#^  workspace:.*#  workspace: \"$(esc "$WS")\"#" \
     -e "s#^  testenv:.*#  testenv: \"$(esc "$TMP_DIR")/testenv.yaml\"#" \
     "$SCRIPT_DIR/benchmarkingjob.yaml" > "$TMP_DIR/benchmarkingjob.yaml"
 
+# Guard against silent no-op substitutions (e.g. if the YAML indentation changes).
+grep -qF "  workspace: \"$WS\"" "$TMP_DIR/benchmarkingjob.yaml" \
+  || { echo "could not set the absolute workspace in the temporary benchmarkingjob.yaml" >&2; exit 1; }
+grep -qF "  testenv: \"$TMP_DIR/testenv.yaml\"" "$TMP_DIR/benchmarkingjob.yaml" \
+  || { echo "could not point the temporary benchmarkingjob.yaml at the rewritten testenv.yaml" >&2; exit 1; }
+
 # Fail early with a readable message instead of a deep Ianvs traceback.
 missing=0
 while IFS= read -r f; do
