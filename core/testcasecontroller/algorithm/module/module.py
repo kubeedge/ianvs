@@ -162,9 +162,13 @@ class Module:
         # hp is short for hyperparameters
         base_hps = {}
         hp_name_values_list = []
+        seen_names = set()
         for ele in config:
             hp_config = ele.popitem()
             hp_name = hp_config[0]
+            if hp_name in seen_names:
+                raise ValueError(f"duplicate hyperparameter name: {hp_name}")
+            seen_names.add(hp_name)
             hp_values = hp_config[1].get("values")
             if hp_name == "other_hyperparameters":
                 base_hps = self._parse_other_hyperparameters(hp_values)
