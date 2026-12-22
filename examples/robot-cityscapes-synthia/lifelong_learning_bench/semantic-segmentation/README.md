@@ -81,6 +81,8 @@ Results are printed to the console and saved under the `workspace` directory con
 
 On CPU-only machines a run is slow (Apple-silicon GPUs/MPS are not used); for full-size runs use a CUDA GPU, for example a Colab GPU runtime. To smoke-test the pipeline quickly, point `IANVS_TRAIN_INDEX` / `IANVS_TEST_INDEX` at tiny index files (a few lines per domain) placed next to the real ones.
 
+Training writes a checkpoint every epoch to a new `experiment_*` folder under the system temp directory (`<tmpdir>/cityscapes/erfnet_RA_parallel/`) and does not delete old ones, and each round also writes model files into the workspace. If a run fails with `ios_base::clear: unspecified iostream_category error`, check free disk space first and delete old `experiment_*` folders and old workspaces.
+
 The final output might look like this:
 
 | rank |        algorithm         |          Task_Avg_Acc     |         BWT          |         FWT          |     paradigm     | basemodel |    task_definition     |    task_allocation     | basemodel-learning_rate | basemodel-epochs |           task_definition-origins           |           task_allocation-origins           |         time        |                                                                url                                                               |
