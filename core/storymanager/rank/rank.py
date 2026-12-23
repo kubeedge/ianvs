@@ -85,6 +85,9 @@ class Rank:
         if not self.selected_dataitem.get("metrics"):
             raise ValueError("not found metrics of selected_dataitem in rank.")
 
+        if not self.selected_dataitem.get("hyperparameters"):
+            raise ValueError("not found hyperparameters of selected_dataitem in rank.")
+
         if not self.save_mode and not isinstance(self.save_mode, list):
             raise ValueError(
                 f"rank's save_mode({self.save_mode}) "
