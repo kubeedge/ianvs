@@ -95,6 +95,12 @@ In this example, one agent takes five steps and launches the target job twice. T
 
 ## Design Details
 
+**Proposed file layout.** The framework adds **eight files in [`core/`](#change-of-ianvs)**. Seven implement the repair workflow. The eighth, `agent_loop/__init__.py`, makes the new paradigm a Python package that `find_packages()` can discover [19]. The [reference example](#agent-configuration) adds seven files under `examples/ianvs_repair_agent/`. Green **ADD** labels mark these 15 files. Blue **EDIT** labels mark ten existing files in `core/` and the repository's `setup.py`.
+
+![Proposed repair agent files. Combine the folder on the left, the directory heading and the file name to find each path.](./figures/file-layout.png)
+
+For a change to the repair strategy, start in `testalgorithms/agent.yaml` in the example. For a new model protocol, see `provider.py` alongside `module.py`. For a new tool, see `tools.py` alongside `agent_loop.py`. The session state lives in `agent_context.py` alongside `testenv.py`.
+
 The architecture below uses the three modules of the existing Ianvs benchmark node [1]. The repair job and the target job each have their own `BenchmarkingJob`, `TestEnv` and algorithm configuration.
 
 ![The three Ianvs managers, the repair step and the separately launched target job.](./figures/ianvs-integration.png)
@@ -109,11 +115,11 @@ The architecture below uses the three modules of the existing Ianvs benchmark no
 
 A filled diamond marks the owner in a composition. A hollow triangle points to the base class. A plain arrow means that an object holds a reference. A dashed arrow denotes a call or construction. The figures show the proposed integration with Ianvs `9318c82`.
 
-![BenchmarkingJob owns the environment and controller. Each TestCase refers to that environment and selects a paradigm through Algorithm.](./figures/class-map.png)
+![BenchmarkingJob owns the environment and controller. Each TestCase uses the shared environment. AgentLoop uses the selected provider and the trusted tool executor.](./figures/class-map.png)
 
 #### Session Context
 
-![TestEnv owns an optional AgentContext beside Dataset. Its metrics list selects scoring functions.](./figures/context-classes.png)
+![In the testenv package, TestEnv owns an optional AgentContext alongside Dataset. AgentLoop updates the same context after each action.](./figures/context-classes.png)
 
 **Composition.** `TestEnv.prepare()` creates one `AgentContext` per repair session. Its lifetime spans all the repair cases. `TestCase.__init__()` assigns a new ID and keeps references to the supplied `test_env` and `algorithm` [10], [24]. The target job has its own `TestEnv` and `Dataset`. An ordinary environment keeps `agent_context = None` and prepares its dataset as before.
 
@@ -130,7 +136,7 @@ steps = [
 
 #### AgentLoop and ParadigmBase
 
-![AgentLoop inherits ParadigmBase. Algorithm selects the paradigm and Module constructs the strategy and provider.](./figures/paradigm-classes.png)
+![AgentLoop inherits ParadigmBase. Module builds the strategy and the selected AgentProvider subclass. Both provider implementations share provider.py.](./figures/paradigm-classes.png)
 
 **Inheritance.** `ParadigmBase.__init__()` already accepts the case workspace and module descriptions, creates `system_metric_info` and calls `_get_module_instances()` [21]. `AgentLoop(ParadigmBase)` reuses those operations and implements `run()` for a single decision. It receives the shared context, current case ID and trusted executor at construction. The base class does not supply a session, a decision policy or an agent loop.
 
@@ -181,15 +187,17 @@ The next case creates new module instances. Only `AgentContext` carries the stra
 | `cmd/obj/benchmarkingjob.py`                                         | Extend | Prepare the first case on a new run. On return, distinguish waiting from completion before reporting and optional ranking. Keep target job setup and cleanup.                                               |
 | `cmd/tui.py`                                                         | Add    | Show the evidence and pending command or diff. Record the reply, then resume the session if the context allows it.                                                                                          |
 | `testenvmanager/testenv/testenv.py`                                  | Extend | Initialize `agent_context` to `None` for ordinary jobs. In repair mode, validate the task, budget and metrics and prepare one `AgentContext`.                                                               |
-| `testenvmanager/agent_context/agent_context.py`                      | Add    | Keep the session ID, target, observations, optional strategy state, pending request, status and remaining steps. Provide `snapshot()`, `update()` and `can_continue()`.                                     |
+| `testenvmanager/testenv/agent_context.py` | Add | Keep the session ID, target, observations, optional strategy state, pending request, status and remaining steps. Provide `snapshot()`, `update()` and `can_continue()`. |
 | `testcasecontroller/testcasecontroller.py`                           | Extend | Keep the existing `run_testcases()` loop. Save the current result and append one new case when the session can continue. Resume with only the next outstanding case.                                        |
 | `testcasecontroller/testcase/testcase.py`                            | Extend | Pass the case ID to the repair paradigm. Call `compute_metrics()` after each execution. For a repair step, use its recorded action and evidence as the metric inputs.                                       |
 | `testcasecontroller/metrics/metrics.py`                              | Extend | Supply `step_ms_func` and `model_tokens_func`. Load any task-specific metric by its registered name and configured file.                                                                                    |
-| `common/constant.py` and `testcasecontroller/algorithm/algorithm.py` | Extend | Declare the `agentloop` paradigm and the `agent` and `agent_provider` module types. Select `AgentLoop` in `Algorithm.paradigm()`.                                                                           |
-| `testcasecontroller/algorithm/module/agent_provider/` | Add | Define `AgentProvider` in `base.py`. Implement the OpenAI and Anthropic adapters in `openai_provider.py` and `anthropic_provider.py`. |
+| `common/constant.py` | Extend | Declare the `agentloop` paradigm and the `agent` and `agent_provider` module types. |
+| `testcasecontroller/algorithm/algorithm.py` | Extend | Select `AgentLoop` in `Algorithm.paradigm()` and pass the case workspace and configuration to its constructor. |
+| `testcasecontroller/algorithm/module/module.py` | Extend | Check the configured file for each agent role before loading it. Resolve the registered class and initialize it with the selected parameters [18]. |
+| `testcasecontroller/algorithm/module/provider.py` | Add | Define `AgentProvider` and register `OpenAIAgentProvider` and `AnthropicAgentProvider` under distinct aliases in the same file. |
+| `testcasecontroller/algorithm/paradigm/agent_loop/__init__.py` | Add | Make `agent_loop` discoverable as a package. Keep optional model SDK imports inside the selected adapter. |
 | `testcasecontroller/algorithm/paradigm/agent_loop/agent_loop.py`     | Add    | Implement `AgentLoop(ParadigmBase)`. Ask the selected agent for one decision, collect the observation and update the context.                                                                               |
-| `testcasecontroller/algorithm/paradigm/agent_loop/tool_executor.py`  | Add    | Register trusted tools, validate requests, check approvals, enforce time limits and record results.                                                                                                         |
-| `testcasecontroller/algorithm/paradigm/agent_loop/tools/` | Add | Define `BaseTool` in `base.py` and the four standard implementations in `read.py`, `write.py`, `bash.py` and `diagnostics.py`. |
+| `testcasecontroller/algorithm/paradigm/agent_loop/tools.py` | Add | Define `BaseTool`, its four implementations and `ToolExecutor`. The executor checks the request, scope and approval, enforces time limits and records the result. |
 | `storymanager/base_store.py`                                         | Add    | Share `build_record(testcase, result, time)` between `Rank` and `TestResultStore` for the algorithm, modules, parameters, output directory, result and completion time.                                     |
 | `storymanager/rank/rank.py`                                          | Extend | Share the existing case fields through `BaseStore`. For optional step ranking, take the scalar metrics and time of each saved case. Keep observations, approvals and diffs in the report.                   |
 | `storymanager/test_result_store.py` | Add | Save case records, read the current target launch and produce `report.md`. |
@@ -201,7 +209,7 @@ The next case creates new module instances. Only `AgentContext` carries the stra
 
 ![02 · Bind the executor and result store in BenchmarkingJob.run().](./figures/job.png)
 
-![03 · Parse an optional agent_context and prepare it once in TestEnv.](./figures/env.png)
+![03 · TestEnv prepares one AgentContext from the neighboring agent_context.py for a repair session.](./figures/env.png)
 
 ![04 · Admit agentloop, agent and agent_provider. Add the AgentLoop branch in Algorithm.paradigm().](./figures/factory.png)
 
@@ -279,16 +287,18 @@ The numbers show the order of execution. The actual records use unique case IDs.
 
 #### Tools and CI
 
-**Put reusable capabilities in `core/`.** Each strategy returns a structured request. The host registers four subclasses of `BaseTool` with `ToolExecutor` at session startup. The strategy receives only the allowed tool descriptions. It cannot register an implementation, choose its permissions or call the underlying process directly.
+**Tool registration and execution.** In `agent_loop/tools.py`, `BaseTool` defines the interface for four built-in tools. `ToolExecutor` checks permissions and dispatches requests. The host registers the tools and their policies at session startup. A strategy receives the allowed tool descriptions and returns a structured request.
+
+To extend the tool set, implement `BaseTool.run()` in a trusted module and have the host call `ToolExecutor.register(tool, policy)`. The new tool goes through the same approval and recording steps as the built-in tools. The strategy cannot register tools or grant itself permissions.
 
 ![ToolExecutor uses registered BaseTool instances. ReadTools and DiagnosticsTools investigate. BashTools and WriteTools apply approved repairs.](./figures/tool-classes.png)
 
-| Class and file | Implementation | Result for the next step |
+| Class in `tools.py` | Implementation | Result for the next step |
 | --- | --- | --- |
-| `ReadTools` · `read.py` | `read_log()` reads a bounded log range. `read_file()` resolves a path under the permitted example. `get_job_results()` selects the current attempt. | A line range, file version, error location or case result with a source reference. |
-| `DiagnosticsTools` · `diagnostics.py` | `run()` selects CI checks. `check_dependency()` probes the exact interpreter from the failed run. `verify_benchmark_result()` checks the recorded plan and fresh case outputs. | Per-check status, observed interpreter, stage, evidence and missing results. |
-| `BashTools` · `bash.py` | `install_wheel()` builds a fixed argument list for the approved interpreter and package. `run_benchmark()` starts the original job in the session copy with a timeout and a new output directory. | An install event or a new target attempt with process status, log and output references. |
-| `WriteTools` · `write.py` | `propose_patch()` computes a diff. `apply_patch()` checks the file version and approved diff, writes the working copy atomically and preserves the original. `restore_file()` restores the saved version within the authorized scope. | Before and after versions, changed lines and a reference for restoring the file. |
+| `ReadTools` | `read_log()` reads a bounded log range. `read_file()` resolves a path under the permitted example. `get_job_results()` selects the current attempt. | A line range, file version, error location or case result with a source reference. |
+| `DiagnosticsTools` | `run()` selects CI checks. `check_dependency()` probes the exact interpreter from the failed run. `verify_benchmark_result()` checks the recorded plan and fresh case outputs. | Per-check status, observed interpreter, stage, evidence and missing results. |
+| `BashTools` | `install_wheel()` builds a fixed argument list for the approved interpreter and package. `run_benchmark()` starts the original job in the session copy with a timeout and a new output directory. | An install event or a new target attempt with process status, log and output references. |
+| `WriteTools` | `propose_patch()` computes a diff. `apply_patch()` checks the file version and approved diff, writes the working copy atomically and preserves the original. `restore_file()` restores the saved version within the authorized scope. | Before and after versions, changed lines and a reference for restoring the file. |
 
 ![10 · Define the BaseTool extension point, register trusted implementations and authorize one request.](./figures/tools.png)
 
@@ -404,7 +414,7 @@ algorithm:
             values: ["./examples/ianvs_repair_agent/prompts/repair.txt"]
     - type: agent_provider
       name: OpenAIAgentProvider
-      url: ./core/testcasecontroller/algorithm/module/agent_provider/openai_provider.py
+      url: ./core/testcasecontroller/algorithm/module/provider.py
       hyperparameters:
         - base_url:
             values: ["https://model.example.org/v1"]
@@ -426,13 +436,15 @@ algorithm:
 
 For one repair session, validate exactly one algorithm, one `agent` and one `agent_provider` with nonempty Python paths before expanding the parameters. Require exactly one resulting combination. This catches duplicate module types before they become dictionary keys and prevents separate strategies from sharing one context. Ordinary benchmarks retain their existing parameter expansion. Common constructor values can also come from a local file through `other_hyperparameters` [26].
 
-The example chooses the adapter by its registered name and module path. In `core/`, `OpenAIAgentProvider` and `AnthropicAgentProvider` implement the `AgentProvider` interface. They map tool calls to a common ID, name and arguments, normalize token usage and keep no session history. The provider reads the credential only when sending the request.
+**Switch the model protocol.** Both adapters use `type: agent_provider` and the same `url` ending in `module/provider.py`. To use Anthropic, change `name` from `OpenAIAgentProvider` to `AnthropicAgentProvider` and supply the corresponding endpoint, credential reference, model and sampling settings. The `agent` entry still selects the strategy. Each adapter loads its own SDK on demand and reads the credential only for a request.
+
+`AgentProvider.generate(messages, tools)` returns a normalized reply. Each tool request carries an ID, name and arguments. `usage()` reports token counts for this step. `AgentContext` keeps the history across steps.
 
 ##### Agent Module Loading
 
 **Selection and construction happen at different times.** `_parse_algorithms_config()` reads the selected YAML and builds the module descriptions [23], [26]. When the case runs, `Algorithm.paradigm()` passes those descriptions to `AgentLoop`. Its base constructor creates the two objects [18], [21].
 
-![From test_object to module_instances. The strategy comes from the example and the provider comes from core.](./figures/agent-loading.png)
+![From test_object to module_instances. The strategy comes from the example. The provider name selects one registered class in provider.py.](./figures/agent-loading.png)
 
 <details>
 <summary>12–13 · From the algorithm YAML to the base constructor</summary>
@@ -443,7 +455,9 @@ The example chooses the adapter by its registered name and module path. In `core
 
 </details>
 
-![14 · Module.get_module_instance() imports the registered implementation, resolves its alias and calls the constructor.](./figures/module.png)
+![14 · Module.get_module_instance() imports the configured file, looks up the selected alias and calls its constructor.](./figures/module.png)
+
+![14A · In provider.py, the two registered classes share AgentProvider and load their own SDK only when selected.](./figures/provider.png)
 
 For example, the selected pair at the end of initialization is a `ReActRepairAgent` constructed with the prompt path and an `OpenAIAgentProvider` constructed with four model settings. Each case creates a fresh paradigm and fresh module instances. The shared `AgentContext` carries observations across those calls. No step relies on the lifetime of the previous Python agent object.
 
