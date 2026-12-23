@@ -393,25 +393,25 @@ class ThresholdFilter(BaseFilter, abc.ABC):
         self.threshold = float(threshold)
 
     def __call__(self, infer_result=None):
-        return Threshold-based-HEM(infer_result)
+        return threshold_based_hem(infer_result, self.threshold)
 ```
 
 With the above algorithm interface, one may develop the targeted algorithm as usual in the same algorithm file:
 
 ```python
-def Threshold-based-HEM(infer_result=None):
+def threshold_based_hem(infer_result=None, threshold=0.5):
     # if invalid input, return False
     if not (infer_result
-                and all(map(lambda x: len(x) > 4, infer_result))):
-            return False
+            and all(map(lambda x: len(x) > 4, infer_result))):
+        return False
 
-        image_score = 0
+    image_score = 0
 
-        for bbox in infer_result:
-            image_score += bbox[4]
+    for bbox in infer_result:
+        image_score += bbox[4]
 
-        average_score = image_score / (len(infer_result) or 1)
-        return average_score < self.threshold
+    average_score = image_score / len(infer_result)
+    return average_score < threshold
 ```
 
 ### Example 3: Testing a neural-network-based modeling algorithm in incremental learning
