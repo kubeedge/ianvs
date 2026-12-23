@@ -343,6 +343,39 @@ algorithm:
   # algorithm module configuration in the paradigm; list type;
   modules:
     # kind of algorithm module; string type;
+    - type: "edgemodel"
+      # name of edge model module; string type;
+      name: "EdgeModel"
+      # the url address of edge model module; string type;
+      url: "./examples/cloud-edge-collaborative-inference-for-llm/testalgorithms/query-routing/edge_model.py"
+      hyperparameters:
+        # name of the hyperparameter; string type;
+        - model:
+            values:
+              - "Qwen/Qwen2.5-7B-Instruct"
+        - backend:
+            values:
+              - "huggingface"
+
+    - type: "cloudmodel"
+      # name of cloud model module; string type;
+      name: "CloudModel"
+      # the url address of cloud model module; string type;
+      url: "./examples/cloud-edge-collaborative-inference-for-llm/testalgorithms/query-routing/cloud_model.py"
+      hyperparameters:
+        - api_provider:
+            values:
+              - "openai"
+        - model:
+            values:
+              - "gpt-4o-mini"
+        - api_key_env:
+            values:
+              - "OPENAI_API_KEY"
+        - api_base_url:
+            values:
+              - "OPENAI_BASE_URL"
+
     - type: "hard_example_mining"
       # name of Router module; string type;
       # BERTRouter, EdgeOnly, CloudOnly, RandomRouter, OracleRouter
@@ -350,6 +383,8 @@ algorithm:
       # the url address of python module; string type;
       url: "./examples/cloud-edge-collaborative-inference-for-llm/testalgorithms/query-routing/hard_sample_mining.py"
 ```
+
+The [full file](https://github.com/kubeedge/ianvs/blob/main/examples/cloud-edge-collaborative-inference-for-llm/testalgorithms/query-routing/test_queryrouting.yaml) in the example lists the other hyperparameters.
 
 The URL address of this algorithm then should be filled in the configuration file of ``benchmarkingJob.yaml`` in the following Step 3. Example:- 
 
