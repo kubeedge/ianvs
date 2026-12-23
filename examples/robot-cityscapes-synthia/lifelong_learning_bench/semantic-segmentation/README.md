@@ -9,7 +9,7 @@ Before using Ianvs, you might want to have the device ready:
 - 4GB+ free memory
 - 10GB+ free disk space (more for full datasets)
 - Internet connection
-- Python 3.8+
+- Python 3.13 or 3.14 (the versions this example was tested with; older versions are untested)
 
 ## Step 1. Ianvs Preparation
 
@@ -89,7 +89,7 @@ Example output (Google Colab, Tesla T4; the 900-train / 300-test subset of the c
 |:----:|:---------:|:--------:|:---:|:---:|:--------:|:---------:|:---------------:|:---------------:|:-----------------------:|:----------------:|
 | 1 | erfnet_lifelong_learning | 0.00978 | 0.00074 | 0.00185 | lifelonglearning | BaseModel | TaskDefinitionByDomain | TaskAllocationByDomain | 0.0001 | 2 |
 
-The scores are close to zero because the subset is small and training is short and starts from random weights. This run checks that the pipeline works end to end; it does not reproduce the accuracy reported in the MDIL-SS paper, and it does not use the paper's released checkpoints (those cover Cityscapes/BDD/IDD with 20/20/27 classes, while this example uses 13/30/30).
+The scores are close to zero because the subset is small and training is short and starts from random weights. Note that `test_algorithm.yaml` selects `splitting_method: "fwt_splitting"`, whose first chunk contains a single row: round 0 therefore trains on one image, and rounds 1-3 train on about 202 images each (with `train_ratio: 0.9`). This run checks that the pipeline works end to end; it does not reproduce the accuracy reported in the MDIL-SS paper, and it does not use the paper's released checkpoints (those cover Cityscapes/BDD/IDD with 20/20/27 classes, while this example uses 13/30/30).
 
 # What is next
 
