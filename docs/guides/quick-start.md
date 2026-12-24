@@ -221,6 +221,17 @@ You can modify the relevant model parameters in `examples/cloud-edge-collaborati
 
 This ends the quick start experiment. For more details on **cloud-edge collaborative inference scenario** example, you can refer to [this](https://github.com/AryanNanda17/ianvs/tree/main/examples/cloud-edge-collaborative-inference-for-llm) folder on github.
 
+### Run an example in the Simulation Sandbox
+
+Ianvs can also run an example's test cases on a simulated edge node, with the memory, CPU and network of an edge device, and show system metrics such as run time, peak memory and CPU use next to the accuracy. The example stays unchanged: give its own benchmarking job with `-f` and a sandbox config file with `-s`. For example, the curb detection example, once its dataset is prepared as its README describes:
+
+```bash
+ianvs -f examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/benchmarkingjob.yaml \
+      -s tests/simulation/curb_detection/sandbox.yaml
+```
+
+This needs a Linux host or WSL 2, with Docker and kind. [How to build simulation env](how-to-build-simulation-env.md) explains the setup, lists the examples that have a sandbox config, and shows how to add one.
+
 # What is next
 
 If the reader is ready to explore more on Ianvs, e.g., after the quick start, the following links might help:

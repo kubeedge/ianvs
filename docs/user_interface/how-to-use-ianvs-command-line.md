@@ -7,7 +7,8 @@ For example:
 
 ```shell
 $ ianvs -h
-usage: ianvs [-h] [-f [BENCHMARKING_CONFIG_FILE]] [-v]
+usage: ianvs [-h] [-f [BENCHMARKING_CONFIG_FILE]] [-s SANDBOX_CONFIG_FILE]
+             [-v]
 
 AI Benchmarking Tool
 
@@ -16,6 +17,11 @@ optional arguments:
   -f [BENCHMARKING_CONFIG_FILE], --benchmarking_config_file [BENCHMARKING_CONFIG_FILE]
                         run a benchmarking job, and the benchmarking config
                         file must be yaml/yml file.
+  -s SANDBOX_CONFIG_FILE, --sandbox_config_file SANDBOX_CONFIG_FILE
+                        run the test cases of the benchmarking job in the
+                        simulation sandbox, with the simulation,
+                        sandbox_profile and device_simulation blocks of this
+                        yaml/yml file.
   -v, --version         show program version info and exit.
 
 ```
@@ -57,5 +63,17 @@ The final output might look like:
 
 Refer to [details of example].
 
+### Run a benchmarking job in the simulation sandbox
+
+Command line: `ianvs -f [BENCHMARKING_CONFIG_FILE] -s [SANDBOX_CONFIG_FILE]`  
+For example:
+
+```shell
+ianvs -f examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/benchmarkingjob.yaml -s tests/simulation/curb_detection/sandbox.yaml
+```
+
+The example's job stays unchanged: the sandbox config file adds the `simulation`, `sandbox_profile` and `device_simulation` blocks, and each test case runs as a Kubernetes Job on a simulated edge node. Refer to [How to build simulation env].
+
 [details of example]: ../guides/quick-start.md
+[How to build simulation env]: ../guides/how-to-build-simulation-env.md
 

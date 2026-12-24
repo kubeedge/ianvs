@@ -14,12 +14,21 @@
 
 """Sandbox profile and per-test-case resource limits"""
 
+import re
+
+from core.common import utils
 from core.common.constant import ParadigmType
 from core.common.log import LOGGER
 from core.simulationcontroller.system_metrics_profiler import SYSTEM_METRIC_NAMES
 
+# the blocks of a benchmarking job that run its test cases in the sandbox; a sandbox config
+# file (ianvs -s) holds only these, so a job runs in the sandbox with its own files unchanged
+SANDBOX_CONFIG_BLOCKS = ("simulation", "sandbox_profile", "device_simulation")
+
 DEFAULT_BASE_IMAGE = "python:3.9-slim"
 DEFAULT_TIMEOUT_S = 3600
+# an http(s) URL without spaces or quotes: it is passed to pip in the image's build command
+_INDEX_URL = re.compile(r"^https?://[A-Za-z0-9._~:/?#@!&()*+,;=%-]+$")
 # the network condition when device_simulation sets none (proposal §6.11): a network
 # constraint is a deliberate test condition, so the default is flat across paradigms
 DEFAULT_NETWORK_BANDWIDTH_MBPS = 100
@@ -66,6 +75,36 @@ def _str_list(name, value):
     return value
 
 
+def load_sandbox_config(config_file):
+    """
+    the blocks of a sandbox config file. They are added to a benchmarking job and replace
+    its blocks of the same name, so the job's own files run in the sandbox unchanged.
+
+    Parameters
+    ----------
+    config_file : string
+        a yaml file with a sandbox_profile block and, optionally, the simulation and
+        device_simulation blocks, written as in a benchmarking job.
+
+    Returns
+    -------
+    dict
+        the blocks of the file, by name.
+    """
+    if not utils.is_local_file(config_file):
+        raise RuntimeError(f"not found sandbox config file({config_file}) in local")
+    config = utils.yaml2dict(config_file) or {}
+    if not isinstance(config, dict):
+        raise ValueError(f"sandbox config file({config_file}) must be a yaml mapping.")
+    unknown = [key for key in config if key not in SANDBOX_CONFIG_BLOCKS]
+    if unknown:
+        raise ValueError(f"sandbox config file({config_file}) has unknown blocks {unknown}; "
+                         f"it holds only {', '.join(SANDBOX_CONFIG_BLOCKS)}.")
+    if "sandbox_profile" not in config:
+        raise ValueError(f"sandbox config file({config_file}) needs a sandbox_profile block.")
+    return config
+
+
 # pylint: disable=too-few-public-methods,too-many-instance-attributes
 class SandboxProfile:
     """
@@ -76,9 +115,11 @@ class SandboxProfile:
     config : dict
         the sandbox_profile block of the benchmarking job, keys:
         enabled (bool), image (prebuilt image, else one is built), base_image,
-        requirements (extra pip requirement files or local .whl files), data_paths
-        (extra host paths the algorithm reads), timeout (seconds per test case),
-        system_metrics ("all" or a list of the system metrics to report).
+        requirements (extra pip requirement files or local .whl files),
+        pip_extra_index_url (another package index for the requirements, such as the
+        CPU-only PyTorch index), data_paths (extra host paths the algorithm reads),
+        timeout (seconds per test case), system_metrics ("all" or a list of the system
+        metrics to report).
     device_simulation : dict
         optional device_simulation block: max_memory_mb, max_cpu_cores,
         network_bandwidth_mbps, network_latency_ms.
@@ -89,6 +130,7 @@ class SandboxProfile:
         self.image = ""
         self.base_image = DEFAULT_BASE_IMAGE
         self.requirements = []
+        self.pip_extra_index_url = ""
         self.data_paths = []
         self.timeout = DEFAULT_TIMEOUT_S
         self.system_metrics = "all"
@@ -112,6 +154,10 @@ class SandboxProfile:
         if not self.base_image:
             raise ValueError("sandbox_profile base_image must not be empty.")
         _str_list("requirements", self.requirements)
+        if not isinstance(self.pip_extra_index_url, str) or (
+                self.pip_extra_index_url and not _INDEX_URL.match(self.pip_extra_index_url)):
+            raise ValueError(f"sandbox_profile pip_extra_index_url ({self.pip_extra_index_url}) "
+                             "must be an http(s) URL.")
         _str_list("data_paths", self.data_paths)
         _positive_number("sandbox_profile timeout", self.timeout)
         _system_metrics(self.system_metrics)
