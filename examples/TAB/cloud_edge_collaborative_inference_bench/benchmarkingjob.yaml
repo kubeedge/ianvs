@@ -28,8 +28,8 @@ benchmarkingjob:
   
   rank:
     sort_by:
-      - { privacy_score: "descend" }
-      - { apr: "descend" }
+      - { PIIDetectionRate: "descend" }
+      - { AccuracyPreservationRate: "descend" }
     visualization:
       mode: "selected_only"
       method: "print_table"
