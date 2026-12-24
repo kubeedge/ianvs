@@ -2,11 +2,11 @@ benchmarkingjob:
   # job name of bechmarking; string type;
   name: "benchmarkingjob"
   # the url address of job workspace that will reserve the output of tests; string type;
-  workspace: "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/ianvs/examples/cloud_VLA_finetune/workspace"
+  workspace: "./workspace/cloud_VLA_finetune"
 
   # the url address of test environment configuration file; string type;
   # the file format supports yaml/yml;
-  testenv: "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/ianvs/examples/cloud_VLA_finetune/singletask_learning_bench/testenv/testenv.yaml"
+  testenv: "./examples/cloud_VLA_finetune/singletask_learning_bench/testenv/testenv.yaml"
 
   # the configuration of test object
   test_object:
@@ -19,10 +19,10 @@ benchmarkingjob:
       - name: "vla_dataselect"
         # the url address of test algorithm configuration file; string type;
         # the file format supports yaml/yml
-        url: "/inspire/hdd/global_user/chaimingxu-240108540141/jwq-test/ianvs/examples/cloud_VLA_finetune/singletask_learning_bench/testalgorithms/vla_dataselect/vla_algorithm.yaml"
+        url: "./examples/cloud_VLA_finetune/singletask_learning_bench/testalgorithms/vla_dataselect/vla_algorithm.yaml"
   rank:
-    sort_by: [ { "rouge1_metric": "descend" } ]
-    
+    sort_by: [ { "accuracy": "descend" } ]
+
     selected_dataitem:
       # currently the options of value are as follows:
       #   1> "all": select all paradigms in the leaderboard;
@@ -35,11 +35,11 @@ benchmarkingjob:
       # currently the options of value are as follows:
       #   1> "all": select all hyperparameters in the leaderboard;
       #   2> hyperparameters in the leaderboard, e.g., "momentum"
-      hyperparameters: [ "all" ]
+      hyperparameters: [ "basemodel-dataset_name", "basemodel-task_suite_name", "basemodel-num_trials_per_task", "basemodel-max_steps", "basemodel-skip_train" ]
       # currently the options of value are as follows:
       #   1> "all": select all metrics in the leaderboard;
       #   2> metrics in the leaderboard, e.g., "F1_SCORE"
-      metrics: [ "accuracy"]
+      metrics: [ "accuracy" ]
 
     # model of save selected and all dataitems in workspace `./rank` ; string type;
     # currently the options of value are as follows:
