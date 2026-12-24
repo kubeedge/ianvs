@@ -15,6 +15,8 @@
 """Test Case Controller"""
 
 import copy
+from collections.abc import Mapping
+from math import nan
 
 from core.common import utils
 from core.common.log import LOGGER
@@ -68,7 +70,12 @@ class TestCaseController:
                 status = getattr(err, "status", None)
                 if simulation_controller is None or not status:
                     continue
-                res = {"status": status, **getattr(err, "metrics", {})}
+                # The ranker discovers columns from the current results.
+                res = {
+                    metric["name"]: nan for metric in testcase.test_env.metrics
+                    if isinstance(metric, Mapping) and isinstance(metric.get("name"), str)
+                }
+                res.update({"status": status, **getattr(err, "metrics", {})})
                 time = utils.get_local_time()
 
             ranked_results[testcase.id] = (res, time)
