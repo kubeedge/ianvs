@@ -215,7 +215,7 @@ By changing different models and Router parameters, you may see output like:
 +------+---------------+----------+------------+---------------------+------------+------------------------+---------------------+-------------------------+--------------------+------------------------+----------------+---------------------+----------------------------+-------------------+------------------+---------------------+-------------------------------------------------------------------------------------+
 ```
 
-Ianvs will output a `rank.csv` and `selected_rank.csv` in `ianvs/workspace`, which will record the test results of each test.
+Ianvs will output `all_rank.csv` and `selected_rank.csv` in `<workspace>/<job name>/rank/` (here `./workspace-mmlu/benchmarkingjob/rank/`), which will record the test results of each test.
 
 You can modify the relevant model parameters in `examples/cloud-edge-collaborative-inference-for-llm/testalgorithms/query-routing/test_queryrouting.yaml`, conduct multiple tests, and compare the results of different configurations.
 
