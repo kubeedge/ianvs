@@ -197,6 +197,14 @@ class JobAdministratorTest(unittest.TestCase):
         # /dev/shm: memory-backed, half of the memory limit
         self.assertEqual(spec["volumes"][-1]["emptyDir"], {"medium": "Memory", "sizeLimit": "512Mi"})
 
+    def test_job_manifest_thread_count(self):
+        # libraries start as many threads as the simulated device has cores
+        for cpus, threads in ((0.5, "1"), (1, "1"), (1.5, "2"), (4, "4")):
+            manifest = SimulationJobAdministrator.job_manifest(
+                "ianvs-x", "edge0", "img:1", ["python"], [], (1024, cpus), "/work")
+            container = manifest["spec"]["template"]["spec"]["containers"][0]
+            self.assertEqual(container["env"], [{"name": "OMP_NUM_THREADS", "value": threads}])
+
     def test_build_image_with_wheel(self):
         dockerfiles = []
 
