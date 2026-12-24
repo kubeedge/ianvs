@@ -65,7 +65,14 @@ class FederatedClassIncrementalLearning(FederatedLearning):
 
         self.forget_rate_metrics = []
         self.accuracy_per_round = []
-        metrics_dict = kwargs.get("model_eval", {})["model_metric"]
+        model_eval = kwargs.get("model_eval")
+        if not isinstance(model_eval, dict) or not isinstance(
+            model_eval.get("model_metric"), dict
+        ):
+            raise ValueError(
+                "federatedclassincrementallearning requires 'model_eval.model_metric' dict."
+            )
+        metrics_dict = model_eval["model_metric"]
         _, accuracy_func = get_metric_func(metrics_dict)
         self.accuracy_func = accuracy_func
 
