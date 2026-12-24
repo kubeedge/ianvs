@@ -444,6 +444,21 @@ def _sample(t, mem, cpu_usec, io=(0, 0), net=(0, 0), du_kb=0, peak=None):
 
 
 class ProfilerTest(unittest.TestCase):
+    def test_model_artifact_size_includes_gguf(self):
+        with tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(out, "model.gguf"), "wb") as file:
+                file.write(b"0" * smp.MB)
+
+            self.assertEqual(smp.model_artifact_size_mb(out), 1.0)
+
+            with open(os.path.join(out, "model.onnx"), "wb") as file:
+                file.write(b"0" * smp.MB)
+
+            with open(os.path.join(out, "notes.txt"), "wb") as file:
+                file.write(b"0" * smp.MB)
+
+            self.assertEqual(smp.model_artifact_size_mb(out), 2.0)
+
     def test_parse_sample(self):
         self.assertEqual(smp.parse_sample("t=1.5\nmem=100\nio=10 20\nnet=\ndu=x\npeak=\n"),
                          {"t": 1.5, "mem": 100.0, "io_in": 10.0, "io_out": 20.0})
