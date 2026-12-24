@@ -118,37 +118,94 @@ def partition_llm_data(data_source, client_number):
     ]
     return partitions
 
-def rename_keys_jsonl(path: str, encoding: str = "utf-8"):
-    """
-    Rename the first two keys of each line in a JSONL file to "question" and "answer".
-    If the keys are already "question" and "answer", no changes are made.
-    """
-    src = Path(path)
-    with src.open("r", encoding=encoding) as file_handle:
-        for first_line in file_handle:
-            if first_line.strip():
-                break
-        else:
-            raise RuntimeError("the JSONL file is empty or contains only empty lines")
-    obj = json.loads(first_line)
+_JSONL_ALIAS_PAIRS = (
+    ("prompt", "response"),
+    ("instruction", "response"),
+)
+
+
+def _normalize_jsonl_row(obj):
+    """Return ``(normalized_row, changed)`` without overwriting target keys."""
+    if not isinstance(obj, dict):
+        raise ValueError("each JSONL line must be a JSON object")
+    if "question" in obj and "answer" in obj:
+        return obj, False
+    if "question" in obj or "answer" in obj:
+        raise ValueError(
+            "JSONL record has only one of 'question'/'answer'; "
+            "refusing positional rename to avoid data loss"
+        )
+    matching_pairs = [
+        (src_question, src_answer)
+        for src_question, src_answer in _JSONL_ALIAS_PAIRS
+        if src_question in obj and src_answer in obj
+    ]
+    if len(matching_pairs) > 1:
+        raise ValueError(
+            "conflicting JSONL alias pairs found; "
+            "refusing to choose one silently"
+        )
+    if len(matching_pairs) == 1:
+        src_question, src_answer = matching_pairs[0]
+        normalized = dict(obj)
+        normalized["question"] = normalized.pop(src_question)
+        normalized["answer"] = normalized.pop(src_answer)
+        return normalized, True
     keys = list(obj.keys())
     if len(keys) < 2:
-        raise ValueError("no enough keys in the first line of JSONL file")
+        raise ValueError("no enough keys in JSONL line")
+    if len(keys) > 2:
+        raise ValueError(
+            "ambiguous JSONL keys without 'question'/'answer'; "
+            "refusing positional rename to avoid data loss"
+        )
+    # Retained solely for backward compatibility with legacy 2-key JSONL files
+    # without known target or alias keys; 2-key records with metadata (such as
+    # {"id": 1, "text": "Hello"}) remain semantically ambiguous.
     key_one, key_two = keys[0], keys[1]
-    if key_one == "question" and key_two == "answer":
+    normalized = dict(obj)
+    normalized["question"] = normalized.pop(key_one)
+    normalized["answer"] = normalized.pop(key_two)
+    return normalized, True
+
+
+def rename_keys_jsonl(path: str, encoding: str = "utf-8"):
+    """
+    Normalize JSONL rows to expose "question" and "answer" keys without
+    overwriting existing target keys or leaking temporary files on failure.
+
+    Rows that already contain both "question" and "answer" are preserved
+    regardless of key order or extra metadata; files that need no changes are
+    left untouched. (Non-destructive sibling-file output is tracked separately
+    in #492 / #784.)
+    """
+    src = Path(path)
+    has_rows = False
+    needs_rewrite = False
+    with src.open("r", encoding=encoding) as file_handle:
+        for raw_line in file_handle:
+            if not raw_line.strip():
+                continue
+            has_rows = True
+            _, changed = _normalize_jsonl_row(json.loads(raw_line))
+            if changed:
+                needs_rewrite = True
+    if not has_rows:
+        raise RuntimeError("the JSONL file is empty or contains only empty lines")
+    if not needs_rewrite:
         LOGGER.info("keys are already in the correct format, no need to rename")
         return
+
     file_descriptor, tmp_path = tempfile.mkstemp(suffix=".jsonl", dir=src.parent)
     os.close(file_descriptor)
-    with src.open("r", encoding=encoding) as fin, \
-         open(tmp_path, "w", encoding=encoding) as fout:
-        for line in fin:
-            if not line.strip():
-                continue
-            obj = json.loads(line)
-            if key_one in obj:
-                obj["question"] = obj.pop(key_one)
-            if key_two in obj:
-                obj["answer"] = obj.pop(key_two)
-            fout.write(json.dumps(obj, ensure_ascii=False) + "\n")
-    os.replace(tmp_path, src)
+    try:
+        with src.open("r", encoding=encoding) as fin, \
+             open(tmp_path, "w", encoding=encoding) as fout:
+            for line in fin:
+                if not line.strip():
+                    continue
+                obj, _ = _normalize_jsonl_row(json.loads(line))
+                fout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        os.replace(tmp_path, src)
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
