@@ -163,6 +163,9 @@ class Algorithm:
             if k == str.lower(Module.__name__ + "s"):
                 self.modules_list = self._parse_modules_config(v)
             if k in self.__dict__:
+                # a partial data setting keeps the defaults of the keys it leaves out
+                if k.endswith("_data_setting") and isinstance(v, dict):
+                    v = {**self.__dict__[k], **v}
                 self.__dict__[k] = v
         self._check_fields()
 
