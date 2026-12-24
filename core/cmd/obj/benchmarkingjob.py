@@ -52,6 +52,7 @@ class BenchmarkingJob:
         self.sandbox_profile = None
         self.device_simulation = None
         self.testenv_url = ""
+        self.hard_example_mining_mode = ""
         self.testcase_controller = TestCaseController()
         self._parse_config(config)
 
@@ -128,6 +129,10 @@ class BenchmarkingJob:
 
         self._check_fields()
         self._parse_sandbox_config()
+
+        # paradigms read their settings from the test env, where the job's value wins
+        if self.hard_example_mining_mode:
+            self.test_env.hard_example_mining_mode = self.hard_example_mining_mode
 
     def _parse_testenv_config(self, config_file):
         if not utils.is_local_file(config_file):

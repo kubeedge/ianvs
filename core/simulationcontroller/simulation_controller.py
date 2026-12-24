@@ -223,7 +223,7 @@ class SimulationController:
         """the command of the job's container: the runner, for this test case."""
         algorithm = testcase.algorithm
         # the package imports the runner first, which runpy warns about
-        return ["python", "-W", "ignore::RuntimeWarning:runpy",
+        command = ["python", "-W", "ignore::RuntimeWarning:runpy",
                 "-m", "core.simulationcontroller.runner",
                 "--testenv", os.path.abspath(self.testenv_url),
                 "--algorithm-name", algorithm.name,
@@ -233,6 +233,11 @@ class SimulationController:
                 "--workspace", os.path.abspath(workspace),
                 "--output-dir", output_dir,
                 "--wait-network"]
+        # may come from the job file, which the runner does not read
+        mode = getattr(testcase.test_env, "hard_example_mining_mode", None)
+        if mode:
+            command += ["--hard-example-mining-mode", mode]
+        return command
 
     # pylint: disable=too-many-arguments
     def _system_metrics(self, profiler, terminated, output_dir, oom, wall_time=None):

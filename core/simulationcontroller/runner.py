@@ -100,6 +100,8 @@ def run(args):
 
     test_env = TestEnv(utils.yaml2dict(args.testenv))
     test_env.prepare()
+    if args.hard_example_mining_mode:
+        test_env.hard_example_mining_mode = args.hard_example_mining_mode
 
     algorithm = Algorithm(args.algorithm_name, utils.yaml2dict(args.algorithm_url))
     # the host expanded the hyperparameters into the same ordered list of combinations
@@ -127,6 +129,7 @@ def main(argv=None, termination_log=TERMINATION_LOG):
     parser.add_argument("--testcase-id", required=True)
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--output-dir", default="")
+    parser.add_argument("--hard-example-mining-mode", default="")
     parser.add_argument("--wait-network", action="store_true",
                         help="wait until the host has applied the network emulation")
     args = parser.parse_args(argv)
