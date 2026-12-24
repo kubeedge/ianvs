@@ -53,7 +53,7 @@ class Trainer(object):
             pass
 
         # Define Dataloader
-        kwargs = {'num_workers': args.workers, 'pin_memory': True}
+        kwargs = {'num_workers': args.workers, 'pin_memory': args.cuda}
         self.train_loader, self.val_loader, self.test_loader, _ = make_data_loader(args, train_data=train_data,
                                                                                    valid_data=valid_data, **kwargs)
 
@@ -105,10 +105,22 @@ class Trainer(object):
                     "=> no checkpoint found at '{}'" .format(args.resume))
             print(f"Training: load model from {args.resume}")
             checkpoint = torch.load(
-                args.resume, map_location=torch.device('cuda:0'))
+                args.resume,
+                map_location=torch.device('cuda:0' if args.cuda else 'cpu'),
+                weights_only=False)
             args.start_epoch = checkpoint['epoch']
 
-            self.model.load_state_dict(checkpoint['state_dict'], False)
+            state_dict = {
+                (k[7:] if k.startswith('module.') else k): v
+                for k, v in checkpoint['state_dict'].items()
+            }
+            target_model = self.model.module if hasattr(self.model, 'module') else self.model
+            incompatible = target_model.load_state_dict(state_dict, False)
+            n_total = len(target_model.state_dict())
+            print(f"Training: checkpoint load, model tensors missing in checkpoint: "
+                  f"{len(incompatible.missing_keys)}/{n_total}, unexpected: {len(incompatible.unexpected_keys)}")
+            if n_total and len(incompatible.missing_keys) == n_total:
+                raise RuntimeError("Training: no checkpoint tensor matched the model; wrong checkpoint?")
 
             if not args.ft:
                 self.optimizer.load_state_dict(checkpoint['optimizer'])
@@ -252,7 +264,7 @@ class Trainer(object):
             else:
                 output = self.model(image, self.current_domain)
 
-            output = torch.tensor(output, dtype=torch.float32)
+            output = output.float()
             target[target > self.nclass[self.current_domain]-1] = 255
 
             target = self.my_to_label(target)
@@ -260,13 +272,13 @@ class Trainer(object):
                 target, 255, self.nclass[self.current_domain] - 1)
 
             target = target.squeeze(0)
-            target = target.cuda(self.gpu_ids)
+            if self.args.cuda:
+                target = target.cuda(self.gpu_ids)
 
             outputs_prev_task = self.model(
                 image, max(self.current_domain-1, 0))
             loss = self.criterion(output, target)
 
-            loss.requires_grad_(True)
             loss.backward()
             self.optimizer.step()
 
@@ -300,9 +312,10 @@ class Trainer(object):
         print('Loss: %.3f' % train_loss)
 
         # save checkpoint every epoch
+        model_state = (self.model.module if hasattr(self.model, 'module') else self.model).state_dict()
         checkpoint_path = self.saver.save_checkpoint({
             'epoch': epoch + 1,
-            'state_dict': self.model.state_dict(),
+            'state_dict': model_state,
             'optimizer': self.optimizer.state_dict(),
             'best_pred': self.best_pred,
         }, True)
@@ -360,9 +373,10 @@ class Trainer(object):
         if new_pred > self.best_pred:
             is_best = True
             self.best_pred = new_pred
+            model_state = (self.model.module if hasattr(self.model, 'module') else self.model).state_dict()
             self.saver.save_checkpoint({
                 'epoch': epoch + 1,
-                'state_dict': self.model.state_dict(),
+                'state_dict': model_state,
                 'optimizer': self.optimizer.state_dict(),
                 'best_pred': self.best_pred,
             }, is_best)
@@ -370,8 +384,8 @@ class Trainer(object):
     def print_domain_info(self):
 
         domain_map = {
-            0: "Synthia",
-            1: "CityScapes",
+            0: "Cityscapes",
+            1: "Synthia",
             2: "Cloud-Robotics"
         }
 

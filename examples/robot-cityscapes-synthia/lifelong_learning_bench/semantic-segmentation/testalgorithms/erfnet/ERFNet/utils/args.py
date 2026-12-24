@@ -1,28 +1,31 @@
+import torch as _torch
+
+
 class TrainArgs:
     def __init__(self, **kwargs):
         self.depth = False
         self.dataset = 'cityscapes'
-        self.workers = 4
+        self.workers = 0
         self.base_size = 1024
         self.crop_size = 768
         self.loss_type = 'ce'
         self.epochs = kwargs.get("epochs", 1)
         self.start_epoch = 0
 
-        self.num_class = [13, 30, 30]   
+        self.num_class = [13, 30, 30]
         self.current_domain = 0
         self.next_domain = 1
 
-        self.state = None           
+        self.state = None
         self.batch_size = 2
         self.val_batch_size = 1
         self.use_balanced_weights = False
-        
+
         self.lr = kwargs.get("learning_rate", 1e-4)
         self.lr_scheduler = 'cos'
         self.momentum = 0.9
         self.weight_decay = 2.5e-5
-        self.no_cuda = False
+        self.no_cuda = not _torch.cuda.is_available()
         self.gpu_ids = 0
 
         self.seed = 1
@@ -31,8 +34,9 @@ class TrainArgs:
         self.ft = True
         self.eval_interval = kwargs.get("eval_interval", 50)
         self.no_val = kwargs.get("no_val", True)
-        self.cuda = True
+        self.cuda = _torch.cuda.is_available()
         self.savedir = './dataset/mdil-ss/save'
+
 
 class ValArgs:
     def __init__(self, **kwargs):
@@ -40,6 +44,7 @@ class ValArgs:
         self.workers = 0
         self.base_size = 1024
         self.crop_size = 768
+        self.eval_size = (1280, 760)
         self.batch_size = 6
         self.val_batch_size = 1
         self.test_batch_size = 1
@@ -48,7 +53,7 @@ class ValArgs:
         self.current_domain = 0
         self.next_domain = 1
 
-        self.no_cuda = False
+        self.no_cuda = not _torch.cuda.is_available()
         self.gpu_ids = 0
         self.checkname = None
         self.weight_path = "./models/530_exp3_2.pth"
@@ -58,4 +63,4 @@ class ValArgs:
         self.label_save_path = './test/label'
         self.merge = True
         self.depth = False
-        self.cuda = True
+        self.cuda = _torch.cuda.is_available()

@@ -1,0 +1,10 @@
+torch>=1.13.0
+torchvision>=0.14.0
+Pillow>=9.0.0
+opencv-python>=4.5.0
+scipy>=1.7.0
+seaborn>=0.11.0
+fastapi>=0.95.0
+uvicorn>=0.20.0
+pydantic>=2.0.0
+tensorboard>=2.10.0

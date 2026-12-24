@@ -74,6 +74,8 @@ class CropBlackArea(object):
         top = 30
         right = 2030
         bottom = 900
+        if width < right or height < bottom:
+            return {'image': img, 'depth': depth, 'label': mask}
         # crop
         img = img.crop((left, top, right, bottom))
         depth = depth.crop((left, top, right, bottom))

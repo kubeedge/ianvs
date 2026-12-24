@@ -1,5 +1,5 @@
 import os
-os.environ["OMP_NUM_THREADS"] = "1" 
+os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 import numpy as np
 from PIL import Image
@@ -21,31 +21,53 @@ class CityscapesSegmentation(data.Dataset):
         self.labels = {}
 
         self.disparities_base = os.path.join(self.root, self.split, "depth", "cityscapes_real")
-        self.images[split] = [img[0] for img in data.x] if hasattr(data, "x") else data
 
+        if data is None:
+            raise ValueError(f"data is None for split='{split}'.")
 
-        if hasattr(data, "x") and len(data.x[0]) == 1:
-            # TODO: fit the case that depth images don't exist.
-            self.disparities[split] = self.images[split]
-        elif hasattr(data, "x") and len(data.x[0]) == 2:
-            self.disparities[split] = [img[1] for img in data.x]
-        else:
-            if len(data[0]) == 2:
-                self.images[split] = [img[0] for img in data]
-                self.disparities[split] = [img[1] for img in data]
-            elif len(data[0]) == 1:
-                self.images[split] = [img[0] for img in data]
-                self.disparities[split] = [img[0] for img in data]
+        if hasattr(data, "x"):
+            raw_x = data.x
+            if len(raw_x) == 0:
+                raise ValueError(f"data.x is empty for split='{split}'.")
+
+            self.images[split] = [img[0] for img in raw_x]
+
+            if len(raw_x[0]) == 1:
+                self.disparities[split] = self.images[split]
+            elif len(raw_x[0]) >= 2:
+                self.disparities[split] = [img[1] for img in raw_x]
             else:
-                self.images[split] = data
-                self.disparities[split] = data
+                self.disparities[split] = self.images[split]
 
-        self.labels[split] = data.y if hasattr(data, "y") else data
+            if hasattr(data, "y") and data.y is not None:
+                self.labels[split] = [
+                    y[0] if not isinstance(y, str) and hasattr(y, "__getitem__") else y
+                    for y in data.y
+                ]
+            else:
+                self.labels[split] = None
+
+        else:
+            raw = list(data)
+            if not raw:
+                raise ValueError(f"data is empty for split='{split}'.")
+
+            if isinstance(raw[0], (list, tuple, np.ndarray)):
+                self.images[split] = [img[0] for img in raw]
+                if len(raw[0]) >= 2:
+                    self.disparities[split] = [img[1] for img in raw]
+                else:
+                    self.disparities[split] = [img[0] for img in raw]
+                self.labels[split] = [img[0] for img in raw]
+            else:
+                self.images[split] = raw
+                self.disparities[split] = raw
+                self.labels[split] = raw
 
         self.ignore_index = 255
 
         if len(self.images[split]) == 0:
-            raise Exception("No RGB images for split=[%s] found in %s" % (split, self.images_base))
+            raise Exception("No RGB images for split=[%s] found in %s" % (split, self.root))
         if len(self.disparities[split]) == 0:
             raise Exception("No depth images for split=[%s] found in %s" % (split, self.disparities_base))
 
@@ -59,16 +81,15 @@ class CityscapesSegmentation(data.Dataset):
     def __getitem__(self, index):
         img_path = self.images[self.split][index].rstrip()
         disp_path = self.disparities[self.split][index].rstrip()
-        try:
-            lbl_path = self.labels[self.split][index].rstrip()
-            _img = Image.open(img_path).convert('RGB')
-            _depth = Image.open(disp_path)
-            _target = Image.open(lbl_path)
-            sample = {'image': _img,'depth':_depth, 'label': _target}
-        except:
-            _img = Image.open(img_path).convert('RGB')
-            _depth = Image.open(disp_path)
-            sample = {'image': _img,'depth':_depth, 'label': _img}
+        labels = self.labels[self.split]
+        _img = Image.open(img_path).convert('RGB')
+        _depth = Image.open(disp_path)
+        if labels is not None:
+            _target = Image.open(labels[index].rstrip())
+        else:
+            # inference: no ground truth available, the image doubles as a placeholder label
+            _target = _img
+        sample = {'image': _img, 'depth': _depth, 'label': _target}
 
         if self.split == 'train':
             return self.transform_tr(sample)
@@ -109,6 +130,14 @@ class CityscapesSegmentation(data.Dataset):
         return composed_transforms(sample)
 
     def transform_ts(self, sample):
+        eval_size = getattr(self.args, "eval_size", None)
+        if eval_size is not None:
+            if sample['image'].size != eval_size:
+                sample['image'] = sample['image'].resize(eval_size, Image.BILINEAR)
+            if sample['depth'].size != eval_size:
+                sample['depth'] = sample['depth'].resize(eval_size, Image.BILINEAR)
+            if sample['label'].size != eval_size:
+                sample['label'] = sample['label'].resize(eval_size, Image.NEAREST)
 
         composed_transforms = transforms.Compose([
             tr.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
@@ -153,4 +182,3 @@ if __name__ == '__main__':
             break
 
     plt.show(block=True)
-
