@@ -16,6 +16,7 @@
 (core/testcasecontroller/algorithm/paradigm/sedna_lifelong_learning.py)."""
 
 import itertools
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -190,7 +191,7 @@ def test_update_ignores_data_path_prefix_for_absolute_local_index(tmp_path, monk
     job = IanvsLifelongLearning.__new__(IanvsLifelongLearning)
 
     assert job.update("train-data") == "updated"
-    assert seen == ["/"]
+    assert seen == [os.sep]
     assert base_config.data_path_prefix == before
 
 
