@@ -1,13 +1,30 @@
+# Copyright 2026 The KubeEdge Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Memory usage metric (bytes) for LLM edge single-task benchmark."""
+
 from sedna.common.class_factory import ClassType, ClassFactory
 
 __all__ = ["mem_usage"]
 
+
 @ClassFactory.register(ClassType.GENERAL, alias="mem_usage")
-def mem_usage(y_true, y_pred):
-    results_list = y_pred.get('results', [])
-    total_mem_usage = 0.0
+def mem_usage(y_true, y_pred):  # pylint: disable=unused-argument
+    """Compute mean process RSS memory usage in bytes."""
+    results_list = y_pred.get("results", []) if isinstance(y_pred, dict) else []
     num_requests = len(results_list)
-    for result in results_list:
-        total_mem_usage += result['mem_usage']
-    average_mem_usage = total_mem_usage / num_requests
-    return average_mem_usage
+    if num_requests == 0:
+        return 0.0
+    total_mem_usage = sum(result.get("mem_usage", 0.0) for result in results_list)
+    return total_mem_usage / num_requests
