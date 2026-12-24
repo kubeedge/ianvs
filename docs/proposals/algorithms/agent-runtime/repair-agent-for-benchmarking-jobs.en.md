@@ -101,7 +101,11 @@ In this example, one agent takes five steps and launches the target job twice. T
 
 For a change to the repair strategy, start in `testalgorithms/agent.yaml` in the example. For a new model protocol, see `provider.py` alongside `module.py`. For a new tool, see `tools.py` alongside `agent_loop.py`. The session state lives in `agent_context.py` alongside `testenv.py`.
 
-The architecture below uses the three modules of the existing Ianvs benchmark node [1]. The repair job and the target job each have their own `BenchmarkingJob`, `TestEnv` and algorithm configuration.
+**Where the agent fits.** Asterisks mark the proposed extensions to the Ianvs benchmark node [1]. `TestEnv` can hold an optional `AgentContext` alongside `Dataset`. The `AgentLoop` paradigm in `core/` runs the strategy supplied by the example. The example's `agent.yaml` selects both the strategy and the provider.
+
+![Ianvs architecture with AgentContext in the test environment and AgentLoop in the Test Case Controller. Story Manager retains its Leaderboard and Test Report.](./figures/ianvs-architecture-proposal.png)
+
+**How the modules interact.** `AgentContext.steps` records each action and a reference to its observation. `TestCase.compute_metrics()` evaluates that step through the existing metric interface. When a tool launches the target job, the repair job and the target job each have their own `BenchmarkingJob`, `TestEnv` and algorithm configuration.
 
 ![The three Ianvs managers, the repair step and the separately launched target job.](./figures/ianvs-integration.png)
 
