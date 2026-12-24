@@ -203,6 +203,8 @@ How a test case runs:
    | multiedgeinference | 2048 | 2 |
 
    Swap is turned off for the node's pods, so a test case over its memory limit is OOM-killed instead of swapping. As on a Linux device, `/dev/shm` is memory-backed, holds up to half of the memory limit and counts against it; PyTorch data loader workers, for example, pass their batches through it.
+
+   A CPU limit does not hide the cores of the host, and PyTorch, NumPy and other libraries that use OpenMP or OpenBLAS size their thread pools by the cores they see. The Job therefore sets `OMP_NUM_THREADS` to its number of CPU cores, rounded up. A thread count set in the algorithm's own code still takes precedence.
 5. The pods of an edge node can reach outside the cluster, as on a real edge device, for example to download pretrained weights when a test case starts. The Job's network is shaped with `tc`/`netem` before the test case starts: `network_bandwidth_mbps` in both directions, and `network_latency_ms` added to every round trip. The defaults are 100 Mbit/s and 0 ms.
 6. While the Job runs, the `System Metrics Profiler` samples the pod's cgroup on its node (memory, CPU, disk I/O), its network traffic and the size of its output directory. Nothing runs inside the test case.
 7. The pod reports its metrics in its termination message, which the node reports to the API server. Pods on KubeEdge edge nodes cannot reach the API server themselves, so they cannot write the result to a ConfigMap. The test case's output directory is copied back to the host workspace, together with `sandbox_result.json` and the pod's log, `sandbox.log`.

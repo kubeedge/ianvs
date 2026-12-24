@@ -26,6 +26,7 @@ no kubectl and no registry.
 import glob
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -376,6 +377,11 @@ class SimulationJobAdministrator:
                             "imagePullPolicy": "Never",
                             "command": command,
                             "workingDir": workdir,
+                            # A CPU limit does not hide the cores of the host. PyTorch, NumPy
+                            # and other users of OpenMP or OpenBLAS would size their thread
+                            # pools by the host and be paused by the kernel most of the time.
+                            "env": [{"name": "OMP_NUM_THREADS",
+                                     "value": str(math.ceil(cpus))}],
                             "resources": {"limits": limits, "requests": limits},
                             "volumeMounts": volume_mounts,
                             "terminationMessagePolicy": "FallbackToLogsOnError",
