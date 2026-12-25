@@ -50,11 +50,10 @@ class LlamaCppModel:
             
             f = io.StringIO()
             with redirect_stderr(f):
-                output = self.model(
-                    prompt=prompt,
+                output = self.model.create_chat_completion(
+                    messages=[{"role": "user", "content": prompt}],
                     max_tokens=kwargs.get("max_tokens", 32),
-                    stop=kwargs.get("stop", ["Q:", "\n"]),
-                    echo=kwargs.get("echo", True),
+                    stop=kwargs.get("stop", None),
                     temperature=kwargs.get("temperature", 0.8),
                     top_p=kwargs.get("top_p", 0.95),
                     top_k=kwargs.get("top_k", 40),
@@ -65,7 +64,7 @@ class LlamaCppModel:
             # parse timing info
             timings = self._parse_timings(stdout_output)
             prefill_latency = timings.get('prompt_eval_time', 0.0)  # ms
-            generated_text = output['choices'][0]['text']
+            generated_text = output['choices'][0]['message']['content']
 
             prompt_end_time = time.time()
             prompt_total_time = (prompt_end_time - prompt_start_time) * 1000  # convert to ms
