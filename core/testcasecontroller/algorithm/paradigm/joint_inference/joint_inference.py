@@ -21,6 +21,16 @@ from core.common.log import LOGGER
 from core.common.constant import ParadigmType
 from core.testcasecontroller.algorithm.paradigm.base import ParadigmBase
 
+def _has_result(value):
+    """Return True when a routing result is present and non-empty."""
+    if value is None:
+        return False
+    if hasattr(value, "size"):
+        return bool(value.size)
+    if hasattr(value, "numel"):
+        return bool(value.numel())
+    return bool(value)
+
 class JointInference(ParadigmBase):
     """
     Cloud-Edge-JointInference:
@@ -109,8 +119,8 @@ class JointInference(ParadigmBase):
         # add the edgemodel and cloudmodel object to its kwargs so that it can use them.
         if "hard_example_mining" in self.module_instances:
             mining = self.module_instances["hard_example_mining"]
-            param = mining.get("param")
-            if mining.get("method", None) == "OracleRouter":
+            if isinstance(mining, dict) and mining.get("method", None) == "OracleRouter":
+                param = mining.setdefault("param", {})
                 param["edgemodel"] = self.module_instances["edgemodel"]
                 param["cloudmodel"] = self.module_instances["cloudmodel"]
 
@@ -206,12 +216,12 @@ class JointInference(ParadigmBase):
                 elif routed_to == "cloud":
                     cloud_result = infer_res
 
-            if edge_result:
-                edge_count += 1
-            elif cloud_result:
-                cloud_count += 1
-            elif routed_to == "collaboration":
+            if routed_to == "collaboration":
                 collaboration_count += 1
+            elif _has_result(edge_result):
+                edge_count += 1
+            elif _has_result(cloud_result):
+                cloud_count += 1
 
             pbar.set_postfix(
                 {
