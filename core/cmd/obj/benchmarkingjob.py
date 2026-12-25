@@ -142,6 +142,11 @@ class BenchmarkingJob:
                             f"error: {err}") from err
 
     def _parse_rank_config(self, config):
+        if not isinstance(config, dict):
+            raise ValueError(
+                f"benchmarkingjob's rank({config}) must be dict type, "
+                f"got {type(config).__name__}.")
+
         self.rank = Rank(config)
 
     def _parse_simulation_config(self, simulation_config):
