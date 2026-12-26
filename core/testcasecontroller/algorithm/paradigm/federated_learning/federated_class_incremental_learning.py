@@ -172,7 +172,10 @@ class FederatedClassIncrementalLearning(FederatedLearning):
                 self.send_weights_to_clients(global_weights)
                 self.aggregate_clients.clear()
                 self.train_infos.clear()
-            forget_rate.append(self.evaluation(testdatasets, task_id))
+            task_forget_rate = self.evaluation(testdatasets, task_id)
+            # nothing can be forgotten before the second task
+            if task_id > 0:
+                forget_rate.append(task_forget_rate)
         test_res = self.predict(self.dataset.test_url)
         return test_res, self.system_metric_info
 
@@ -283,7 +286,8 @@ class FederatedClassIncrementalLearning(FederatedLearning):
                     )
             max_acc_sum += max_acc_diff
         current_forget_rate = (
-            max_acc_sum / len(old_class_acc_list) if incremental_round > 0 else 0.0
+            max_acc_sum / len(self.accuracy_per_round[incremental_round - 1])
+            if incremental_round > 0 else 0.0
         )
         tavk_avg_acc = self.system_metric_info[SystemMetricType.TASK_AVG_ACC.value][
             "accuracy"
