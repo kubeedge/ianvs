@@ -29,7 +29,7 @@ def get_last_letter(input_string):
 
 @ClassFactory.register(ClassType.GENERAL, alias="acc")
 def acc(y_true, y_pred):
-    y_pred = [get_last_letter(pred) for pred in y_pred]
+    y_pred = [get_last_letter(pred["text"]) for pred in y_pred]
     print(y_true)
     print(y_pred)
         
