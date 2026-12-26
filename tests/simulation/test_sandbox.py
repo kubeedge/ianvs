@@ -3,6 +3,7 @@ import importlib.util
 import json
 from datetime import datetime, timezone
 import os
+from pathlib import Path
 import tempfile
 import unittest
 import uuid
@@ -278,6 +279,59 @@ class JobAdministratorTest(unittest.TestCase):
                "2026-11-12T10:00:00.4Z stdout F \n")
         self.assertEqual(sja.cri_log_text(raw),
                          "epoch 1\nTraceback (most recent call last):\n\n")
+
+    def test_collect_preserves_outputs_on_copy_failure(self):
+        def interrupted_copy(cmd):
+            dest = Path(cmd[-1])
+            dest.mkdir(exist_ok=True)
+            (dest / "checkpoint").write_bytes(b"partial")
+            raise RuntimeError("copy interrupted")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            output.mkdir()
+            (output / "checkpoint").write_bytes(b"original")
+            with mock.patch.object(sja, "_run", side_effect=interrupted_copy):
+                with self.assertRaisesRegex(RuntimeError, "copy interrupted"):
+                    SimulationJobAdministrator.collect("edge0", "/stage", str(output))
+            self.assertEqual((output / "checkpoint").read_bytes(), b"original")
+            self.assertEqual(os.listdir(tmp), ["output"])
+
+    @staticmethod
+    def _copy_output(cmd):
+        dest = Path(cmd[-1])
+        dest.mkdir()
+        (dest / "result").write_bytes(b"new")
+
+    def test_collect_replaces_existing_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            output.mkdir()
+            (output / "stale").touch()
+            with mock.patch.object(sja, "_run", side_effect=self._copy_output):
+                SimulationJobAdministrator.collect("edge0", "/stage", str(output))
+            self.assertEqual(os.listdir(output), ["result"])
+            self.assertEqual((output / "result").read_bytes(), b"new")
+            self.assertEqual(os.listdir(tmp), ["output"])
+
+    def test_collect_restores_outputs_if_replacement_fails(self):
+        replace = os.replace
+
+        def fail_incoming(src, dst):
+            if (Path(src) / "result").exists():
+                raise PermissionError("cannot move result")
+            replace(src, dst)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            output.mkdir()
+            (output / "checkpoint").write_bytes(b"original")
+            with mock.patch.object(sja, "_run", side_effect=self._copy_output), \
+                    mock.patch.object(sja.os, "replace", side_effect=fail_incoming):
+                with self.assertRaisesRegex(PermissionError, "cannot move result"):
+                    SimulationJobAdministrator.collect("edge0", "/stage", str(output))
+            self.assertEqual((output / "checkpoint").read_bytes(), b"original")
+            self.assertEqual(os.listdir(tmp), ["output"])
 
     def test_save_logs(self):
         with tempfile.TemporaryDirectory() as out:
