@@ -503,12 +503,26 @@ class SimulationJobAdministrator:
 
     @staticmethod
     def collect(container, stage, path):
-        """copy a path back from its staged copy on a node to the host."""
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if os.path.isdir(path):
-            # docker cp copies a directory into an existing one; replace its content
-            shutil.rmtree(path)
-        _run(["docker", "cp", f"{container}:{stage}{path}", path])
+        """replace the host output only after its staged copy arrives in full."""
+        path = os.path.normpath(path)
+        parent = os.path.dirname(path)
+        os.makedirs(parent, exist_ok=True)
+        # Use a fresh destination for docker cp and keep renames on the same filesystem.
+        tmp = tempfile.mkdtemp(dir=parent)
+        incoming = os.path.join(tmp, "incoming")
+        previous = os.path.join(tmp, "previous")
+        installed = False
+        try:
+            _run(["docker", "cp", f"{container}:{stage}{path}", incoming])
+            # os.replace cannot overwrite a non-empty directory.
+            if os.path.isdir(path):
+                os.replace(path, previous)
+            os.replace(incoming, path)
+            installed = True
+        finally:
+            if not installed and os.path.lexists(previous):
+                os.replace(previous, path)
+            shutil.rmtree(tmp)
 
     @staticmethod
     def save_logs(container, job_name, path):
