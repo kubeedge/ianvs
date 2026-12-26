@@ -145,7 +145,8 @@ def forget_rate_func(system_metric_info: dict):
     compute task forget rate
     """
     info = system_metric_info.get(SystemMetricType.FORGET_RATE.value)
-    forget_rate = np.mean(info)
+    # with a single task there is nothing to forget
+    forget_rate = np.mean(info) if info else 0.0
     return round(forget_rate, 3)
 
 
