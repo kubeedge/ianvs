@@ -49,6 +49,15 @@ class SandboxProfileTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 SandboxProfile(config, device)
 
+    def test_rejects_non_finite_numbers(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(field="timeout", value=value):
+                with self.assertRaisesRegex(ValueError, "sandbox_profile timeout"):
+                    SandboxProfile({"timeout": value})
+            with self.subTest(field="network_latency_ms", value=value):
+                with self.assertRaisesRegex(ValueError, "device_simulation network_latency_ms"):
+                    SandboxProfile({}, {"network_latency_ms": value})
+
     def test_network_and_system_metrics(self):
         self.assertEqual(SandboxProfile({}).network(), (100, 0))
         profile = SandboxProfile({"system_metrics": ["peak_memory_mb", "wall_time_s"]},

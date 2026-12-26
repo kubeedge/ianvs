@@ -14,6 +14,7 @@
 
 """Sandbox profile and per-test-case resource limits"""
 
+import math
 import re
 
 from core.common import utils
@@ -48,10 +49,11 @@ PARADIGM_RESOURCE_DEFAULTS = {
 
 def _positive_number(name, value, allow_zero=False):
     # bool is a subclass of int, so reject it explicitly
-    if isinstance(value, bool) or not isinstance(value, (int, float)) \
-            or value < 0 or (value == 0 and not allow_zero):
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or (isinstance(value, float) and not math.isfinite(value))
+            or value < 0 or (value == 0 and not allow_zero)):
         kind = "a non-negative" if allow_zero else "a positive"
-        raise ValueError(f"{name} ({value}) must be {kind} number.")
+        raise ValueError(f"{name} ({value}) must be {kind} finite number.")
     return value
 
 
