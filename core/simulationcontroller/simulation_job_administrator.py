@@ -409,7 +409,16 @@ class SimulationJobAdministrator:
             for pod in pods:
                 if on_poll is not None:
                     on_poll(pod)
-                for status in pod.get("status", {}).get("containerStatuses", []):
+                pod_status = pod.get("status", {})
+                statuses = pod_status.get("containerStatuses", [])
+                # the node evicted or rejected the pod, e.g. when its disk is nearly full;
+                # a pod that failed through its container has no reason of its own
+                if pod_status.get("phase") == "Failed" and (
+                        pod_status.get("reason") or not statuses):
+                    raise JobFailure("EXEC_FAILURE",
+                                     f"{pod_status.get('reason', 'the pod failed')}: "
+                                     f"{pod_status.get('message', '')}")
+                for status in statuses:
                     terminated = status.get("state", {}).get("terminated")
                     if terminated:
                         return terminated
