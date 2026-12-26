@@ -12,3 +12,6 @@ testenv:
     - name: "acc"
       # the url address of python file
       url: "./examples/llm_simple_qa/testenv/acc.py"
+      # generated tokens per second, measured on the host and in the sandbox
+    - name: "tokens_per_second"
+      url: "./examples/llm_simple_qa/testenv/tokens_per_second.py"
