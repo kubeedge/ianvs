@@ -295,6 +295,41 @@ class JobAdministratorTest(unittest.TestCase):
                                                      os.path.join(out, "y.log"))
             self.assertFalse(os.path.exists(os.path.join(out, "y.log")))
 
+    def test_collect_preserves_host_dir_on_docker_cp_failure(self):
+        with tempfile.TemporaryDirectory() as out:
+            target = os.path.join(out, "results")
+            os.makedirs(target)
+            existing = os.path.join(target, "existing.txt")
+            with open(existing, "w", encoding="utf-8") as file:
+                file.write("keep")
+            with mock.patch.object(sja, "_run", side_effect=RuntimeError("docker cp failed")):
+                with self.assertRaises(RuntimeError):
+                    SimulationJobAdministrator.collect("c-edge0", "/stage", target)
+            with open(existing, encoding="utf-8") as file:
+                self.assertEqual(file.read(), "keep")
+            self.assertEqual(os.listdir(out), ["results"])
+
+    def test_collect_replaces_host_dir_on_success(self):
+        with tempfile.TemporaryDirectory() as out:
+            target = os.path.join(out, "results")
+            os.makedirs(target)
+            old_file = os.path.join(target, "old.txt")
+            with open(old_file, "w", encoding="utf-8") as file:
+                file.write("old")
+
+            def fake_cp(cmd):
+                self.assertEqual(cmd[:3], ["docker", "cp", f"c-edge0:/stage{target}"])
+                os.makedirs(cmd[3])
+                with open(os.path.join(cmd[3], "new.txt"), "w", encoding="utf-8") as file:
+                    file.write("new")
+
+            with mock.patch.object(sja, "_run", side_effect=fake_cp):
+                SimulationJobAdministrator.collect("c-edge0", "/stage", target)
+            self.assertFalse(os.path.exists(old_file))
+            with open(os.path.join(target, "new.txt"), encoding="utf-8") as file:
+                self.assertEqual(file.read(), "new")
+            self.assertEqual(os.listdir(out), ["results"])        
+
     def test_run_job_reports_terminated_state(self):
         admin = SimulationJobAdministrator("c")
         terminated = {"reason": "Completed", "exitCode": 0, "message": "{}"}

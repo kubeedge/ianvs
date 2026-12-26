@@ -504,11 +504,20 @@ class SimulationJobAdministrator:
     @staticmethod
     def collect(container, stage, path):
         """copy a path back from its staged copy on a node to the host."""
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if os.path.isdir(path):
-            # docker cp copies a directory into an existing one; replace its content
-            shutil.rmtree(path)
-        _run(["docker", "cp", f"{container}:{stage}{path}", path])
+        target = os.path.normpath(path)
+        parent = os.path.dirname(target) or "."
+        os.makedirs(parent, exist_ok=True)
+        tmp_dir = tempfile.mkdtemp(prefix=".ianvs-collect-", dir=parent)
+        try:
+            staged = os.path.join(tmp_dir, os.path.basename(target))
+            _run(["docker", "cp", f"{container}:{stage}{path}", staged])
+            if os.path.isdir(target) and not os.path.islink(target):
+                shutil.rmtree(target)
+            elif os.path.lexists(target):
+                os.remove(target)
+            os.replace(staged, target)
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
     @staticmethod
     def save_logs(container, job_name, path):
