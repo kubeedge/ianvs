@@ -139,8 +139,12 @@ class IncrementalLearning(ParadigmBase):
             res, _, is_hard_example = job.inference([data])
             inference_results.update(res)
             if is_hard_example:
-                shutil.copy(data, hard_example_saved_dir)
-                new_hard_example = os.path.join(hard_example_saved_dir, os.path.basename(data))
+                # Different cameras may use the same frame name. Keep both copies
+                # without renaming the frame or changing the usual output path.
+                destination = hard_example_saved_dir
+                if os.path.exists(os.path.join(destination, os.path.basename(data))):
+                    destination = tempfile.mkdtemp(dir=hard_example_saved_dir)
+                new_hard_example = shutil.copy(data, destination)
                 hard_examples.append((data, new_hard_example))
         del job
 
