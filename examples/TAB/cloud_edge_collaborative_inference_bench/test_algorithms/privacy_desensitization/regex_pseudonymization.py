@@ -3,7 +3,13 @@ import time
 
 class RegexPseudonymization:
     """Use regular expressions for privacy data anonymization"""
-    
+
+    # Patterns below encode their meaning in letter case ("AB12345" is a code,
+    # "ab12345" is not; "[A-Z][a-z]+" is a capitalised name). Matching them with
+    # re.IGNORECASE makes them swallow ordinary prose, so those categories are
+    # matched case-sensitively and the rest stay case-insensitive.
+    CASE_SENSITIVE = frozenset({"id", "name", "code"})
+
     def __init__(self):
         self.patterns = {
             'email': r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b',
@@ -37,9 +43,17 @@ class RegexPseudonymization:
        
         start_time = time.time()
         
-        
-        for category, pattern in self.patterns.items():
-            text = re.sub(pattern, self.replacements[category], text, flags=re.IGNORECASE)
+        # Hide each hit behind a sentinel before writing the final label: a placeholder
+        # like "[PERSON]" is itself a run of upper-case letters, so the `code` pattern
+        # would rewrite it into "[[CODE]]" if the labels were substituted inline.
+        labels = {}
+        for index, (category, pattern) in enumerate(self.patterns.items()):
+            flags = 0 if category in self.CASE_SENSITIVE else re.IGNORECASE
+            sentinel = "\ue000%d\ue001" % index
+            labels[sentinel] = self.replacements[category]
+            text = re.sub(pattern, sentinel, text, flags=flags)
+        for sentinel, label in labels.items():
+            text = text.replace(sentinel, label)
         
         processing_time = time.time() - start_time
         return text, processing_time
