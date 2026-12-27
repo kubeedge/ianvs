@@ -68,7 +68,9 @@ class NetworkSimulator:
         self.enable_sleep = bool(enable_sleep)
         self.rtt_ms = max(0.0, float(rtt_ms or 0.0))
         self.jitter_ms = max(0.0, float(jitter_ms or 0.0))
-        self.uplink_ratio = min(1.0, max(0.0, float(uplink_ratio or 0.5)))
+        if uplink_ratio is None or uplink_ratio == "":
+            uplink_ratio = 0.5
+        self.uplink_ratio = min(1.0, max(0.0, float(uplink_ratio)))
         self.uplink_bandwidth_mbps = max(0.0, float(uplink_bandwidth_mbps or 0.0))
         self.downlink_bandwidth_mbps = max(0.0, float(downlink_bandwidth_mbps or 0.0))
         self.rng = random.Random(int(seed))
@@ -565,13 +567,11 @@ def init_model_runtime(
 
 def init_network_runtime(wrapper: Any, kwargs: dict[str, Any], *, include_breakdown: bool = False):
     """Initialize network simulation config fields on a verifier wrapper."""
+    network_uplink_ratio = kwargs.get("network_uplink_ratio", 0.5)
+
     wrapper.enable_network_sleep = _to_bool(kwargs.get("enable_network_sleep", False), False)
     wrapper.network_rtt_ms = max(0.0, float(kwargs.get("network_rtt_ms", 0.0) or 0.0))
     wrapper.network_jitter_ms = max(0.0, float(kwargs.get("network_jitter_ms", 0.0) or 0.0))
-    wrapper.network_uplink_ratio = min(
-        1.0,
-        max(0.0, float(kwargs.get("network_uplink_ratio", 0.5) or 0.5)),
-    )
     wrapper.network_uplink_bandwidth_mbps = max(
         0.0,
         float(kwargs.get("network_uplink_bandwidth_mbps", 0.0) or 0.0),
@@ -584,12 +584,13 @@ def init_network_runtime(wrapper: Any, kwargs: dict[str, Any], *, include_breakd
         enable_sleep=wrapper.enable_network_sleep,
         rtt_ms=wrapper.network_rtt_ms,
         jitter_ms=wrapper.network_jitter_ms,
-        uplink_ratio=wrapper.network_uplink_ratio,
+        uplink_ratio=network_uplink_ratio,
         uplink_bandwidth_mbps=wrapper.network_uplink_bandwidth_mbps,
         downlink_bandwidth_mbps=wrapper.network_downlink_bandwidth_mbps,
         seed=kwargs.get("network_seed", 42),
         include_breakdown=include_breakdown,
     )
+    wrapper.network_uplink_ratio = wrapper.network.uplink_ratio
 
 
 def build_request(wrapper: Any, data: Any) -> dict[str, Any]:
