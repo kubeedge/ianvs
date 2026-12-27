@@ -311,24 +311,80 @@ examples:
     prepare_script: null
 - name: objective_political_question_answering
   example: "government"
-  status: unvalidated
-  python_version: null
+  status: active
+  python_version: "3.8"
   path: "examples/government/singletask_learning_bench/objective"
-  readme_file: null
+  readme_file: "examples/government/singletask_learning_bench/README.md"
   benchmark_file: "examples/government/singletask_learning_bench/objective/benchmarkingjob.yaml"
-  requirements_file: null
+  requirements_file: "examples/government/singletask_learning_bench/requirements.txt"
+  mock_runtime:
+    enabled: true
+    shared_pythonpath:
+      - ".github/workflows/validator/services/mock_runtime"
+    example_pythonpath:
+      - "examples/government/singletask_learning_bench/scripts/mock_runtime"
+  prepare_env:
+    working_directory: "examples/government/singletask_learning_bench"
+    steps:
+      - name: install_requirements
+        type: dependency
+        script: "scripts/01_install_requirements.sh"
+        args:
+          - "requirements.txt"
+        timeout: 1200
+      - name: prepare_dataset
+        type: dataset
+        script: "scripts/prepare_dataset.py"
+        args:
+          - "--output"
+          - "../../../dataset/government"
+          - "--smoke"
+          - "5"
+        timeout: 600
   dataset:
-    prepare_script: null
+    root: "dataset/government"
+    structure:
+      - "objective/train_data/data.jsonl"
+      - "objective/test_data/data.jsonl"
+      - "objective/test_data/metadata.json"
 - name: subjective_political_question_answering
   example: "government"
-  status: unvalidated
-  python_version: null
+  status: active
+  python_version: "3.8"
   path: "examples/government/singletask_learning_bench/subjective"
-  readme_file: null
+  readme_file: "examples/government/singletask_learning_bench/README.md"
   benchmark_file: "examples/government/singletask_learning_bench/subjective/benchmarkingjob.yaml"
-  requirements_file: null
+  requirements_file: "examples/government/singletask_learning_bench/requirements.txt"
+  mock_runtime:
+    enabled: true
+    shared_pythonpath:
+      - ".github/workflows/validator/services/mock_runtime"
+    example_pythonpath:
+      - "examples/government/singletask_learning_bench/scripts/mock_runtime"
+  prepare_env:
+    working_directory: "examples/government/singletask_learning_bench"
+    steps:
+      - name: install_requirements
+        type: dependency
+        script: "scripts/01_install_requirements.sh"
+        args:
+          - "requirements.txt"
+        timeout: 1200
+      - name: prepare_dataset
+        type: dataset
+        script: "scripts/prepare_dataset.py"
+        args:
+          - "--output"
+          - "../../../dataset/government"
+          - "--smoke"
+          - "5"
+        timeout: 600
   dataset:
-    prepare_script: null
+    root: "dataset/government"
+    structure:
+      - "subjective/train_data/data.jsonl"
+      - "subjective/test_data/data.jsonl"
+      - "subjective/test_data/metadata.json"
 - name: rag_singletask_learning
   example: "government_rag"
   status: unvalidated
