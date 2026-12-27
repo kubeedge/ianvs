@@ -30,11 +30,10 @@ def main():
         parser = _generate_parser()
         args = parser.parse_args()
         config_file = args.benchmarking_config_file
-        if not utils.is_local_file(config_file):
+        if not config_file or not utils.is_local_file(config_file):
             raise SystemExit(f"not found benchmarking config({config_file}) file in local")
 
-        config = utils.yaml2dict(args.benchmarking_config_file)
-        job_config = config[str.lower(BenchmarkingJob.__name__)]
+        job_config = _load_benchmarking_config(config_file)
         if args.sandbox_config_file:
             # the sandbox blocks run the job's own, unchanged files in the simulation sandbox
             job_config = {**job_config, **load_sandbox_config(args.sandbox_config_file)}
@@ -46,13 +45,31 @@ def main():
         raise RuntimeError(f"benchmarkingjob runs failed, error: {err}.") from err
 
 
+def _load_benchmarking_config(config_file):
+    """Load and validate the benchmarking job mapping from a YAML config file."""
+    config = utils.yaml2dict(config_file)
+    job_key = str.lower(BenchmarkingJob.__name__)
+    if not isinstance(config, dict) or job_key not in config:
+        raise ValueError(
+            f"benchmarking config({config_file}) must be a YAML mapping "
+            f"containing '{job_key}'"
+        )
+
+    job_config = config[job_key]
+    if not isinstance(job_config, dict):
+        raise ValueError(
+            f"benchmarking config({config_file}) '{job_key}' section must be a mapping"
+        )
+
+    return job_config
+
+
 def _generate_parser():
     parser = argparse.ArgumentParser(description='AI Benchmarking Tool')
     parser.prog = "ianvs"
 
     parser.add_argument("-f",
                         "--benchmarking_config_file",
-                        nargs="?",
                         type=str,
                         help="run a benchmarking job, "
                              "and the benchmarking config file must be yaml/yml file.")
