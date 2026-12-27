@@ -77,6 +77,7 @@ class Holodeck:
         gapartnet_annotations_path: str,
         gapartnet_clip_features_path: str,
         gapartnet_sbert_features_path: str,
+        openai_api_base: Optional[str] = None,
     ):
         confirm_paths_exist()
 
@@ -84,11 +85,12 @@ class Holodeck:
             os.environ["OPENAI_ORG"] = openai_org
 
         # initialize llm
+        api_base = openai_api_base or os.getenv("OPENAI_API_BASE")
         self.llm = OpenAI(
             model_name=LLM_MODEL_NAME,
             max_tokens=2048,
             openai_api_key=openai_api_key,
-            openai_api_base="https://api.chatanywhere.tech/v1"
+            openai_api_base=api_base,
         )
 
         # initialize CLIP
