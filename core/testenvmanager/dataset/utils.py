@@ -43,9 +43,11 @@ def read_data_from_file_to_npy(files: BaseDataSource):
     y_train = []
     for i, file in enumerate(files.x):
         x_data = np.load(file)
-        y_data = np.full((x_data.shape[0],), (files.y[i]).astype(np.int32))
+        y_data = np.full((x_data.shape[0],), np.int32(files.y[i]), dtype=np.int32)
         x_train.append(x_data)
         y_train.append(y_data)
+    if not x_train:
+        return np.array([]), np.array([], dtype=np.int32)
     x_train = np.concatenate(x_train, axis=0)
     y_train = np.concatenate(y_train, axis=0)
     return x_train, y_train
