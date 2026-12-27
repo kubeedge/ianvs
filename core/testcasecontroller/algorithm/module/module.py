@@ -152,19 +152,35 @@ class Module:
         # pylint: disable=C0103
         for k, v in config.items():
             if k == "hyperparameters":
-                self.hyperparameters_list = self._parse_hyperparameters(v)
+                self.hyperparameters_list = self._parse_hyperparameters(
+                    v, config.get("name", self.name))
             if k in self.__dict__:
                 self.__dict__[k] = v
 
         self._check_fields()
 
-    def _parse_hyperparameters(self, config):
+    def _parse_hyperparameters(self, config, module_name):
         # hp is short for hyperparameters
         base_hps = {}
         hp_name_values_list = []
-        for ele in config:
+        seen_names = {}
+        for entry_index, ele in enumerate(config, start=1):
+            if not isinstance(ele, dict):
+                raise ValueError(
+                    f"hyperparameters entry {entry_index} in module {module_name!r} "
+                    f"must be a mapping, got {type(ele).__name__}")
+            if len(ele) != 1:
+                raise ValueError(
+                    f"hyperparameters entry {entry_index} in module {module_name!r} "
+                    f"must contain exactly one hyperparameter name, found {len(ele)}")
             hp_config = ele.popitem()
             hp_name = hp_config[0]
+            if hp_name in seen_names:
+                raise ValueError(
+                    f"duplicate hyperparameter name {hp_name!r} in module {module_name!r}: "
+                    f"defined in hyperparameters entries {seen_names[hp_name]} and "
+                    f"{entry_index}; each name must be unique")
+            seen_names[hp_name] = entry_index
             hp_values = hp_config[1].get("values")
             if hp_name == "other_hyperparameters":
                 base_hps = self._parse_other_hyperparameters(hp_values)
