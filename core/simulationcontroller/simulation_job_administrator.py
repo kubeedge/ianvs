@@ -115,6 +115,26 @@ def ianvs_root():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def check_image_sources(profile):
+    """
+    check that the files the sandbox image is built from are there. They come with a
+    source checkout of Ianvs; a regular install copies only the Python packages. A
+    prebuilt profile.image needs none of them.
+    Raises RuntimeError with an actionable message otherwise.
+    """
+    if profile.image:
+        return
+
+    root = ianvs_root()
+    missing = [source for source in _IMAGE_SOURCES
+               if not os.path.exists(os.path.join(root, source))]
+    if missing:
+        raise RuntimeError(
+            f"cannot build the sandbox image: {', '.join(missing)} not found in {root}. "
+            "Ianvs must run from its source tree: run `pip install -e .` in the root of "
+            "the Ianvs repository, or set a prebuilt image in sandbox_profile")
+
+
 class SimulationJobAdministrator:
     """
     SimulationJobAdministrator: deploys test cases onto a simulation cluster built by
