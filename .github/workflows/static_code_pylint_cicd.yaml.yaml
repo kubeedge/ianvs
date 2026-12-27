@@ -39,3 +39,8 @@ jobs:
           else
             pylint '${{github.workspace}}/core'
           fi
+      - name: Run module hyperparameter regression tests
+        if: matrix.python-version == '3.9'
+        run: |
+          python -m pip install "pytest>=8,<9"
+          python -m pytest tests/core/test_module_hyperparameters.py -v
