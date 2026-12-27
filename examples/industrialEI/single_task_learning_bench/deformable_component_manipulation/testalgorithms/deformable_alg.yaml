@@ -9,7 +9,7 @@ algorithm:
     # This module orchestrates perception.py + manipulation.py internally
     - name: "assembly_pipeline"
       type: "basemodel"
-      url: "testalgorithms/components/naive_assembly_process.py"
+      url: "./examples/industrialEI/single_task_learning_bench/deformable_component_manipulation/testalgorithms/components/naive_assembly_process.py"
       entry_function: "run_complete_pipeline"
       
   hyperparameters:
