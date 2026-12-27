@@ -20,7 +20,7 @@ git clone <your forked repository link>
 ```
 Wait until all of the project files are downloaded. A folder with the name `ianvs` will be created. You need to enter into the directory with the `cd` command.
 
-**Note: In order to build ianvs documentation on your local machine you need a python version 3.6**.
+**Note: In order to build ianvs documentation on your local machine you need Python 3.8 or newer**.
 
 - Now, execute these commands in your terminal 
 ```
