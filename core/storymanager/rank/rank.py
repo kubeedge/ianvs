@@ -16,6 +16,7 @@
 
 import copy
 import os
+from collections.abc import Hashable
 
 import numpy as np
 import pandas as pd
@@ -193,6 +194,13 @@ class Rank:
         all_df.to_csv(self.all_rank_file, index_label="rank", encoding="utf-8", na_rep="N/A")
 
 
+    @staticmethod
+    def _hashable(value):
+        if isinstance(value, np.ndarray):
+            # str() abbreviates large arrays, which would make different ones equal
+            value = value.tolist()
+        return value if isinstance(value, Hashable) else str(value)
+
     def _get_selected(self, test_cases, test_results) -> pd.DataFrame:
         module_types = self.selected_dataitem.get("modules")
         if module_types == ["all"]:
@@ -221,7 +229,10 @@ class Rank:
 
         all_df = copy.deepcopy(self.all_df)
         selected_df = pd.DataFrame(all_df, columns=header)
-        selected_df = selected_df.drop_duplicates(header[:-2])
+        # metrics such as MATRIX are dicts or lists, which pandas cannot hash,
+        # so compare those cells by their text when looking for duplicates
+        dedup_keys = selected_df[header[:-2]].apply(lambda col: col.map(self._hashable))
+        selected_df = selected_df.loc[~dedup_keys.duplicated()]
         # pylint: disable=E1136
         paradigms = self.selected_dataitem.get("paradigms")
         if paradigms != ["all"]:
