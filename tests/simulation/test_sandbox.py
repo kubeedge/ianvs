@@ -8,6 +8,7 @@ import unittest
 import uuid
 from unittest import mock
 
+from core.cmd.obj import benchmarkingjob
 from core.simulationcontroller import runner
 from core.simulationcontroller import simulation_controller as sc
 from core.simulationcontroller import simulation_job_administrator as sja
@@ -196,6 +197,20 @@ class JobAdministratorTest(unittest.TestCase):
                          [f"{sja.INPUT_STAGE_ROOT}/data", f"{sja.NODE_STAGE_ROOT}/ianvs-x/ws/out"])
         # /dev/shm: memory-backed, half of the memory limit
         self.assertEqual(spec["volumes"][-1]["emptyDir"], {"medium": "Memory", "sizeLimit": "512Mi"})
+
+    def test_check_image_sources(self):
+        # the source tree of this checkout
+        sja.check_image_sources(SandboxProfile({}))
+        with tempfile.TemporaryDirectory() as tmp:
+            # like site-packages after a regular install: the Python packages only
+            os.makedirs(os.path.join(tmp, "core"))
+            with mock.patch.object(sja, "ianvs_root", return_value=tmp):
+                with self.assertRaisesRegex(RuntimeError, "pip install -e") as raised:
+                    sja.check_image_sources(SandboxProfile({}))
+                self.assertIn(f"requirements.txt, {os.path.join('resources', 'third_party')} "
+                              f"not found in {tmp}", str(raised.exception))
+                # a prebuilt image is not built from the sources
+                sja.check_image_sources(SandboxProfile({"image": "my-image:1"}))
 
     def test_build_image_with_wheel(self):
         dockerfiles = []
@@ -641,6 +656,23 @@ class RunnerNetworkTest(unittest.TestCase):
                 result = json.load(file)
             self.assertEqual((code, result["status"]), (0, "SUCCESS"), result)
             self.assertEqual(result["output_dir"], out)
+
+
+class BenchmarkingJobTest(unittest.TestCase):
+    def test_missing_image_sources_fail_before_the_cluster_is_built(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            testenv = _write(tmp, "testenv.yaml", "testenv:\n  dataset: {}\n")
+            with mock.patch.object(benchmarkingjob, "TestEnv") as testenv_class, \
+                    mock.patch.object(sja, "ianvs_root", return_value=tmp), \
+                    mock.patch.object(benchmarkingjob, "build_simulation_environment") as build:
+                testenv_class.__name__ = "TestEnv"
+                job = benchmarkingjob.BenchmarkingJob({
+                    "name": "job", "testenv": testenv,
+                    "test_object": {"type": "algorithms", "algorithms": [{"name": "a"}]},
+                    "simulation": {"cluster_name": "c"}, "sandbox_profile": {}})
+                with self.assertRaisesRegex(RuntimeError, "pip install -e"):
+                    job.run()
+        build.assert_not_called()
 
 
 class RunTestcasesTest(unittest.TestCase):
