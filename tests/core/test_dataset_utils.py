@@ -69,4 +69,3 @@ def test_read_data_from_file_to_npy_handles_empty_datasource(empty_x, empty_y):
     assert x_train.size == 0
     assert y_train.size == 0
     assert y_train.dtype == np.int32
-    
