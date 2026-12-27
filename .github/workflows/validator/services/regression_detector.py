@@ -751,7 +751,8 @@ class GitLineMapper:
     def map_line(self, file_path: str, base_line: int) -> Optional[int]:
         offset = 0
         for old_start, old_count, new_count in self.hunks(file_path):
-            if base_line < old_start:
+            # Git anchors a zero-length old range after old_start, not on it.
+            if base_line < old_start or (old_count == 0 and base_line == old_start):
                 return base_line + offset
             if old_count and old_start <= base_line < old_start + old_count:
                 return None
