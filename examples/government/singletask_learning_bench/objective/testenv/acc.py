@@ -14,23 +14,15 @@
 
 from sedna.common.class_factory import ClassType, ClassFactory
 
+from core.common.utils import get_choice_letter
+
 __all__ = ["acc"]
-
-def get_last_letter(input_string):
-    if not input_string or not any(char.isalpha() for char in input_string):
-        return None
-    
-    for char in reversed(input_string):
-        if 'A' <= char <= 'D':
-            return char
-
-    return None
 
 
 @ClassFactory.register(ClassType.GENERAL, alias="acc")
 def acc(y_true, y_pred):
-    y_pred = [get_last_letter(pred) for pred in y_pred]
-    y_true = [get_last_letter(pred) for pred in y_true]
+    y_pred = [get_choice_letter(pred) for pred in y_pred]
+    y_true = [get_choice_letter(pred) for pred in y_true]
         
     same_elements = [y_pred[i] == y_true[i] for i in range(len(y_pred))]
 

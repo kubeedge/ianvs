@@ -13,20 +13,10 @@
 # limitations under the License.
 
 from sedna.common.class_factory import ClassType, ClassFactory
+from core.common.utils import get_choice_letter
 from result_parser import JointInferenceResult
 
 __all__ = ["acc"]
-
-def get_last_letter(input_string):
-    """Extract the prediction from the completion. This function is used when caching the responses.
-    """
-    if not input_string or not any(char.isalpha() for char in input_string):
-        return None
-    # Find the last letter in the string
-    for char in reversed(input_string):
-        if 'A' <= char <= 'D':
-            return char
-    return None
 
 @ClassFactory.register(ClassType.GENERAL, alias="Accuracy")
 def acc(y_true, y_pred):
@@ -47,8 +37,8 @@ def acc(y_true, y_pred):
 
     infer_res = [JointInferenceResult.from_list(*pred) for pred in y_pred]
 
-    y_pred = [get_last_letter(pred.result.completion) for pred in infer_res]
-    y_true = [get_last_letter(y) for y in y_true]
+    y_pred = [get_choice_letter(pred.result.completion) for pred in infer_res]
+    y_true = [get_choice_letter(y) for y in y_true]
 
     # 使用列表推导来比较两个列表中的元素是否相同
     same_elements = [y_pred[i] == y_true[i] for i in range(len(y_pred))]

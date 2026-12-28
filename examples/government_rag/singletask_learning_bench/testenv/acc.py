@@ -14,17 +14,9 @@
 
 from sedna.common.class_factory import ClassType, ClassFactory
 
-__all__ = ["acc"]
+from core.common.utils import get_choice_letter
 
-def get_last_letter(input_string):
-    if not input_string or not any(char.isalpha() for char in input_string):
-        return None
-    
-    for char in reversed(input_string):
-        if 'A' <= char <= 'D':
-            return char
-        
-    return None
+__all__ = ["acc"]
 
 
 @ClassFactory.register(ClassType.GENERAL, alias="acc_model")
@@ -42,11 +34,11 @@ def acc_model(y_true, y_pred):
 
     for i in range(len(y_pred)):
         if y_source[i] == "[model]":
-            real_y_pred.append(get_last_letter(y_pred[i]))
+            real_y_pred.append(get_choice_letter(y_pred[i]))
             real_y_true.append(y_true[i])
             real_locations.append(y_location[i])
 
-    same_elements = [get_last_letter(real_y_pred[i]) == real_y_true[i] for i in range(len(real_y_pred))]
+    same_elements = [real_y_pred[i] == real_y_true[i] for i in range(len(real_y_pred))]
     global_acc = sum(same_elements) / len(same_elements)
 
     province_acc = {}
@@ -103,11 +95,11 @@ def acc_global(y_true, y_pred):
 
     for i in range(len(y_pred)):
         if y_source[i] == "[global]":
-            real_y_pred.append(get_last_letter(y_pred[i]))
+            real_y_pred.append(get_choice_letter(y_pred[i]))
             real_y_true.append(y_true[i])
             real_locations.append(y_location[i])
 
-    same_elements = [get_last_letter(real_y_pred[i]) == real_y_true[i] for i in range(len(real_y_pred))]
+    same_elements = [real_y_pred[i] == real_y_true[i] for i in range(len(real_y_pred))]
     global_acc = sum(same_elements) / len(same_elements)
 
     province_acc = {}
@@ -164,11 +156,11 @@ def acc_local(y_true, y_pred):
 
     for i in range(len(y_pred)):
         if y_source[i] == "[local]":
-            real_y_pred.append(get_last_letter(y_pred[i]))
+            real_y_pred.append(get_choice_letter(y_pred[i]))
             real_y_true.append(y_true[i])
             real_locations.append(y_location[i])
 
-    same_elements = [get_last_letter(real_y_pred[i]) == real_y_true[i] for i in range(len(real_y_pred))]
+    same_elements = [real_y_pred[i] == real_y_true[i] for i in range(len(real_y_pred))]
     global_acc = sum(same_elements) / len(same_elements)
 
     province_acc = {}
@@ -225,11 +217,11 @@ def acc_other(y_true, y_pred):
 
     for i in range(len(y_pred)):
         if y_source[i] == "[other]":
-            real_y_pred.append(get_last_letter(y_pred[i]))
+            real_y_pred.append(get_choice_letter(y_pred[i]))
             real_y_true.append(y_true[i])
             real_locations.append(y_location[i])
 
-    same_elements = [get_last_letter(real_y_pred[i]) == real_y_true[i] for i in range(len(real_y_pred))]
+    same_elements = [real_y_pred[i] == real_y_true[i] for i in range(len(real_y_pred))]
     global_acc = sum(same_elements) / len(same_elements)
 
     province_acc = {}

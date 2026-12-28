@@ -16,6 +16,7 @@
 
 import importlib
 import os
+import re
 import sys
 import time
 
@@ -42,6 +43,31 @@ def get_file_format(url):
 
     # Check if the url
     return os.path.splitext(url)[-1][1:]
+
+def get_choice_letter(text):
+    """Get the option (A to D) chosen in a reply to a multiple choice question.
+
+    Returns None when the reply does not name an option.
+    """
+    text = (text or "").strip()
+    # a stated answer: "the answer is **B**", "Answer: B", "答案是B", "is option B"
+    stated = re.findall(
+        r"(?:\b(?:answer|choice)(?:\s+is)?|\bis(?=\s+option\b)|答案|\\boxed)[^A-Za-z]{0,10}"
+        r"(?:\\boxed\{|\\text\{|option\s+)*([A-D])(?![A-Za-z])",
+        text, flags=re.IGNORECASE)
+    stated = [letter for letter in stated if letter.isupper()]
+    if stated:
+        return stated[-1]
+    # only one option is written out: "D. Vitamin C"
+    options = set(re.findall(r"^\W*([A-D])\s*[.):：、]", text, flags=re.MULTILINE))
+    if len(options) == 1:
+        return options.pop()
+    # a letter on its own in the last line, except the article in "A number"
+    alone = re.findall(
+        r"(?<![A-Za-z])([B-D](?![A-Za-z])|A(?![A-Za-z]|\s+(?!is\b|because\b|since\b)[a-z]))",
+        text.rsplit("\n", 1)[-1])
+    return alone[-1] if alone else None
+
 
 def parse_kwargs(func, **kwargs):
     """Get valid parameters of the func in kwargs."""
