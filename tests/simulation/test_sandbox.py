@@ -510,6 +510,31 @@ class ProfilerTest(unittest.TestCase):
         self.assertEqual(smp.select_metrics(metrics, ["b", "c"]), {"b": 2})
         self.assertEqual(smp.select_metrics(metrics, []), {})
 
+    def test_parse_sample_skips_non_finite_values(self):
+        sample = smp.parse_sample("t=1.5\nmem=nan\ncpu=inf\nio=10 -inf\nnet=1 2\n")
+        self.assertEqual(sample, {"t": 1.5, "net_in": 1.0, "net_out": 2.0})
+
+    def test_wall_time_parses_rfc3339_fractional_and_offset(self):
+        profiler = smp.SystemMetricsProfiler((1024, 1), (100, 0))
+        container = {
+            "startedAt": "2026-11-12T08:00:00.250000Z",
+            "finishedAt": "2026-11-12T08:00:03.750000+00:00",
+        }
+        self.assertAlmostEqual(profiler.container_span(container), 3.5, places=6)
+        self.assertAlmostEqual(profiler.wall_time(container), 3.5, places=6)
+        profiler.started = datetime(2026, 11, 12, 8, 0, 1, 250000, tzinfo=timezone.utc).timestamp()
+        self.assertAlmostEqual(profiler.wall_time(container), 2.5, places=6)
+
+    def test_network_and_span_ignore_counter_rollback(self):
+        profiler = smp.SystemMetricsProfiler((1024, 1), (100, 0))
+        profiler.add(smp.parse_sample(_sample(10, 100, 0, net=(5e6, 5e6))))
+        profiler.add(smp.parse_sample(_sample(5, 100, 0, net=(1e6, 1e6))))
+        self.assertEqual(profiler.container_span({}), 0.0)
+        metrics = profiler.metrics({"startedAt": "2026-11-12T08:00:00Z",
+                                    "finishedAt": "2026-11-12T08:00:05Z"}, False, "")
+        self.assertEqual(metrics["network_bandwidth_mbps_avg"], 0.0)
+        self.assertEqual(metrics["network_bandwidth_mbps_peak"], 0.0)
+
 
 class ObserverTest(unittest.TestCase):
     def _observer(self):
