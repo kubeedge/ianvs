@@ -312,8 +312,18 @@ class BaseLLM:
         cache_file = os.path.join(os.environ["RESULT_SAVED_URL"], "cache.json")
 
         if self.is_cache_loaded:
+            # The edge and cloud models share this file, and the other one may have saved
+            # after it was loaded here. Read it again and add only what is missing.
+            own_items = self.cache["result"] if self.cache is not None else []
+            self._load_cache()
+            for item in own_items:
+                if item["query"] not in self.cache_hash:
+                    self._update_cache(item["query"], item["response"], item["prediction"], item["gold"])
+
+            # Opening the file empties it, so it is opened only when the content is ready.
+            content = json.dumps(self.cache_models, indent=4)
             with open(cache_file, "w", encoding="utf-8") as f:
-                json.dump(self.cache_models, f, indent=4)
+                f.write(content)
 
     def cleanup(self):
         """Default Cleanup Method to release resources
