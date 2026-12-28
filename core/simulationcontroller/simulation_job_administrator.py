@@ -27,6 +27,7 @@ import glob
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -498,7 +499,7 @@ class SimulationJobAdministrator:
             "END {print r + 0, w + 0}' $c/io.stat 2>/dev/null); "
             f"echo net=$(nsenter -t {pid} -n cat /proc/net/dev 2>/dev/null | "
             "awk '/eth0:/ {sub(/.*eth0:/, \"\"); print $1, $9}'); "
-            f"echo du=$(du -sk {du_path} 2>/dev/null | cut -f1)")
+            f"echo du=$(du -sk {shlex.quote(du_path)} 2>/dev/null | cut -f1)")
         return _run(["docker", "exec", container, "sh", "-c", script], text=True).stdout
 
     @staticmethod
