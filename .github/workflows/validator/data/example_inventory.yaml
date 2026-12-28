@@ -100,10 +100,10 @@ examples:
     prepare_script: null
 - name: execution_yaml_pending
   example: "aoa"
-  status: onGoing
+  status: quarantined
   python_version: null
   path: "examples/aoa"
-  readme_file: null
+  readme_file: "examples/aoa/single_task_bench/TForest/README.md"
   benchmark_file: null
   requirements_file: null
   dataset:
