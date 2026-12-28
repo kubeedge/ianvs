@@ -1,0 +1,31 @@
+# Runs the llm-edge-benchmark-suite compression example (llama.cpp, Qwen2.5-0.5B) in the
+# Simulation Sandbox, with the example's own benchmarking job, test environment and
+# algorithm, unchanged. The blocks below are added to the example's job. The example reads
+# the FP16 model from ./models/qwen and llama-quantize from ./llama.cpp, as its README
+# describes; the sandbox copies both onto the edge node. A run uses about 20 GB of disk
+# where Docker keeps its data. From the Ianvs root:
+#   ianvs -f examples/llm-edge-benchmark-suite/single_task_bench_with_compression/benchmarkingjob.yaml \
+#         -s tests/simulation/llm_edge_compression/sandbox.yaml
+simulation:
+  cloud_number: 1
+  edge_number: 1
+  cluster_name: "llm-compression-sandbox"
+  kubeedge_version: "v1.21.0"
+sandbox_profile:
+  enabled: true
+  # the example is tested on Python 3.11; the full image, not slim, has the C/C++ compiler
+  # that builds llama-cpp-python and the libgomp that llama-quantize needs
+  base_image: "python:3.11"
+  # CPU-only PyTorch first, then the example's own requirements, which keep that build
+  requirements:
+    - "./tests/simulation/llm_edge_compression/requirements-torch-cpu.txt"
+    - "./examples/llm-edge-benchmark-suite/single_task_bench_with_compression/requirements.txt"
+  timeout: 1800
+  system_metrics: "all"
+device_simulation:
+  # the process uses about 850 MB, so the 1024 MiB default works but leaves little room.
+  # peak_memory_mb also counts the cached model files and can reach the limit harmlessly
+  max_memory_mb: 2048
+  max_cpu_cores: 2
+  network_bandwidth_mbps: 50
+  network_latency_ms: 20
