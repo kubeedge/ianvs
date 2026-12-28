@@ -18,8 +18,7 @@ from sedna.common.class_factory import ClassType, ClassFactory
 __all__ = ["trajectory_consistency"]
 
 
-@ClassFactory.register(ClassType.GENERAL, alias="trajectory_consistency")
-def trajectory_consistency(y_true, y_pred, **kwargs):
+def sequence_consistency(y_true, y_pred):
     """
     Calculate trajectory consistency metric for pose estimation.
     Evaluates trajectory smoothness and drift characteristics.
@@ -27,7 +26,6 @@ def trajectory_consistency(y_true, y_pred, **kwargs):
     Args:
         y_true: Ground truth poses in format [N, 4, 4] (homogeneous transformation matrices)
         y_pred: Predicted poses in format [N, 4, 4] (homogeneous transformation matrices)  
-        **kwargs: Additional arguments
         
     Returns:
         float: Trajectory consistency score (higher is better, range 0-1)
@@ -127,4 +125,20 @@ def trajectory_consistency(y_true, y_pred, **kwargs):
     # Clamp to [0, 1] range
     total_consistency = np.clip(total_consistency, 0.0, 1.0)
     
-    return float(total_consistency) 
+    return float(total_consistency)
+
+
+@ClassFactory.register(ClassType.GENERAL, alias="trajectory_consistency")
+def trajectory_consistency(y_true, y_pred, **kwargs):
+    """
+    Average the consistency over the sequences.
+
+    Args:
+        y_true: Sequence names from the index file, not used
+        y_pred: One (ground truth poses, estimated poses) pair per sequence, each [N, 4, 4]
+        **kwargs: Additional arguments
+
+    Returns:
+        float: Trajectory consistency score (higher is better, range 0-1)
+    """
+    return float(np.mean([sequence_consistency(true, pred) for true, pred in y_pred]))
