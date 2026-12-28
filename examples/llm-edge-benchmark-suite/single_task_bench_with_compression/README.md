@@ -59,6 +59,25 @@ containing generated text. It includes prompt processing and the wait for that t
 
 The bundled prompts are for checking that the pipeline runs.
 
+## Run in the simulation sandbox
+
+To see how the example runs on a small edge device, here one with 2 CPU cores and
+2 GB of memory, run the same job with its sandbox config. The model and quantizer
+must be downloaded first, as above.
+
+```bash
+ianvs -f examples/llm-edge-benchmark-suite/single_task_bench_with_compression/benchmarkingjob.yaml \
+      -s tests/simulation/llm_edge_compression/sandbox.yaml
+```
+
+Compression and inference both run on the simulated device. The system metrics, such
+as run time, peak memory and CPU utilization, are in `all_rank.csv`.
+
+The sandbox needs a Linux host with Docker and kind. A run uses about 20 GB of disk
+where Docker keeps its data; leave some more free, or Kubernetes evicts the test case.
+See the [simulation guide](../../../docs/guides/how-to-build-simulation-env.md) for the
+setup and the meaning of each metric.
+
 ## Automated validation
 
 The repository's example inventory enables this example for dynamic
