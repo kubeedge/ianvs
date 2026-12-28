@@ -13,7 +13,7 @@
 # limitations under the License.
 
 """Lifelong Learning Paradigm"""
-# pylint: disable=C0412,C0415,W0718
+# pylint: disable=C0412
 import os
 import shutil
 import numpy as np
@@ -330,16 +330,9 @@ class LifelongLearning(ParadigmBase):
             # fix the bug of "TypeError: call() got an unexpected keyword argument 'mode'"
         else:
             kwargs = {"mode": mode}
-        # Determine unseen samples in batch (deterministic 50/50 split via SampleRegonitionDefault)
-        # then run per-sample inference for actual predictions.
-        try:
-            from sedna.algorithms.unseen_task_detection.unseen_sample_recognition.\
-                unseen_sample_recognition import SampleRegonitionDefault
-            recognizer = SampleRegonitionDefault(edge_task_index)
-            _, batch_unseen = recognizer(inference_dataset)
-            unseen_x_set = {str(x) for x in batch_unseen.x}
-        except Exception:
-            unseen_x_set = set()
+        # Determine unseen samples in batch, then run per-sample inference for
+        # actual predictions.
+        unseen_x_set = {tuple(x) for x in job.detect_unseen_samples(inference_dataset, **kwargs)}
 
         for i, _ in enumerate(inference_dataset.x):
             data = BaseDataSource(data_type="test")
@@ -348,7 +341,7 @@ class LifelongLearning(ParadigmBase):
             # per-sample detection here.
             res, _, _ = job.inference_lifelong(data, detect_unseen=False, **kwargs)
             inference_results.append(res)
-            if str(inference_dataset.x[i]) in unseen_x_set:
+            if tuple(inference_dataset.x[i]) in unseen_x_set:
                 unseen_tasks.append(inference_dataset.x[i])
                 unseen_task_labels.append(inference_dataset.y[i])
                 for infer_data in inference_dataset.x[i]:
