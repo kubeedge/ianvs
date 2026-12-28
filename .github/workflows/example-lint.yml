@@ -6,6 +6,8 @@ on:
       - 'examples/**'
       - 'core/**'
       - 'requirements.txt'
+      - '.github/workflows/example-lint.yml'
+
 
 jobs:
   example-pylint:
