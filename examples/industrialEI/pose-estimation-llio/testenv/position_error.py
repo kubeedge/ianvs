@@ -22,52 +22,14 @@ __all__ = ["position_error"]
 def position_error(y_true, y_pred, **kwargs):
     """
     Calculate position error metric for pose estimation.
-    
+
     Args:
-        y_true: Ground truth poses or sequence indices (from Ianvs)
-        y_pred: Predicted poses
+        y_true: Sequence names from the index file, not used
+        y_pred: One (ground truth poses, estimated poses) pair per sequence, each [N, 4, 4]
         **kwargs: Additional arguments
-        
+
     Returns:
-        float: Average position error in meters
+        float: Average distance between estimated and true position in meters
     """
-    if len(y_pred) == 0:
-        return 0.0
-    
-    # Handle length mismatch by truncating to shorter length
-    min_length = min(len(y_true), len(y_pred))
-    if min_length == 0:
-        return 0.0
-    
-    y_true = y_true[:min_length]
-    y_pred = y_pred[:min_length]
-    
-    try:
-        # Check if y_pred contains pose matrices
-        if isinstance(y_pred[0], np.ndarray) and y_pred[0].shape == (4, 4):
-            if len(y_pred) > 1:
-                # Calculate relative pose changes between consecutive frames
-                relative_errors = []
-                for i in range(1, len(y_pred)):
-                    # Calculate relative pose between frame i-1 and i
-                    prev_pose = y_pred[i-1]
-                    curr_pose = y_pred[i]
-                    
-                    # Relative translation
-                    prev_pos = prev_pose[:3, 3]
-                    curr_pos = curr_pose[:3, 3]
-                    relative_translation = np.linalg.norm(curr_pos - prev_pos)
-                    
-                    relative_errors.append(relative_translation)
-                
-                if relative_errors:
-                    return float(np.mean(relative_errors))
-                else:
-                    return 0.0
-            else:
-                return 0.0
-        else:
-            return 0.0
-            
-    except Exception:
-        return 0.0 
+    errors = [np.linalg.norm(true[:, :3, 3] - pred[:, :3, 3], axis=1) for true, pred in y_pred]
+    return float(np.mean(np.concatenate(errors)))

@@ -322,8 +322,9 @@ class BaseModel:
                 for i, data in enumerate(dataloader):
                     try:
                         # Get ground truth pose for this frame - handle both Tensor and NumPy formats
-                        gt_pos = data["gt_pos"][0]  # First frame position (3,)
-                        gt_rot = data["gt_rot"][0]  # First frame rotation matrix
+                        # the estimate is the pose at the end of the window
+                        gt_pos = data["gt_pos"][-1]  # Last frame position (3,)
+                        gt_rot = data["gt_rot"][-1]  # Last frame rotation matrix
                         
                         # Create ground truth pose matrix
                         gt_pose = np.eye(4)
@@ -541,7 +542,7 @@ class BaseModel:
             **kwargs: Additional test parameters
             
         Returns:
-            List of estimated poses for all test sequences
+            List of (ground truth poses, estimated poses), one pair per test sequence
         """
         LOGGER.info("Starting LLIO prediction on all test sequences...")
         
@@ -554,8 +555,7 @@ class BaseModel:
             # Read all test sequences from test_index.txt
             test_index_file = os.path.join(data_root, "test_index.txt")
             if not os.path.exists(test_index_file):
-                LOGGER.error(f"Test index file not found: {test_index_file}")
-                return [np.eye(4)]
+                raise FileNotFoundError(f"Test index file not found: {test_index_file}")
             
             with open(test_index_file, 'r') as f:
                 all_sequences = [line.strip() for line in f if line.strip() and not line.startswith('#')]
@@ -566,6 +566,7 @@ class BaseModel:
             all_estimated_poses = []
             all_ground_truth_poses = []
             all_sequence_paths = []
+            results = []
             
             # Single progress bar for all frames across all sequences
             total_frames = 0
@@ -601,8 +602,7 @@ class BaseModel:
                     continue
             
             if total_frames == 0:
-                LOGGER.error("No valid sequences found")
-                return [np.eye(4)]
+                raise RuntimeError(f"No valid test sequences found in {data_root}")
             
             print(f"Processing {total_frames} total frames across {len(all_sequences)} sequences...")
             
@@ -715,8 +715,8 @@ class BaseModel:
                             
                             # Get ground truth pose with safe indexing
                             try:
-                                gt_pos = gt_pos_data[0] if hasattr(gt_pos_data, '__getitem__') else gt_pos_data
-                                gt_rot = gt_rot_data[0] if hasattr(gt_rot_data, '__getitem__') else gt_rot_data
+                                gt_pos = gt_pos_data[-1] if hasattr(gt_pos_data, '__getitem__') else gt_pos_data
+                                gt_rot = gt_rot_data[-1] if hasattr(gt_rot_data, '__getitem__') else gt_rot_data
                                 
                                 # Ensure we have valid 3D position and rotation
                                 if (not isinstance(gt_pos, (list, np.ndarray)) or 
@@ -789,6 +789,8 @@ class BaseModel:
                     # Add to overall results
                     all_estimated_poses.extend(estimated_poses)
                     all_ground_truth_poses.extend(ground_truth_poses)
+                    if estimated_poses:
+                        results.append((np.array(ground_truth_poses), np.array(estimated_poses)))
                     
                     # Store sequence path for metrics
                     sequence_path_clean = f"{dataname}/{dataname}_drive_{datadrive}_sync"
@@ -813,13 +815,13 @@ class BaseModel:
             
             print(f"Total poses processed: {len(all_estimated_poses)} from {len(all_sequences)} sequences")
             
-            return all_estimated_poses
+            return results
             
         except Exception as e:
             LOGGER.error(f"LLIO estimation failed: {e}")
             import traceback
             traceback.print_exc()
-            return [np.eye(4)]
+            raise
 
     def evaluate(self, data, model_path, **kwargs):
         """
@@ -838,7 +840,7 @@ class BaseModel:
         try:
             predictions = self.predict(data, **kwargs)
             LOGGER.info("Evaluation completed successfully")
-            return {"status": "completed", "predictions": len(predictions)}
+            return {"status": "completed", "predictions": sum(len(pred) for _, pred in predictions)}
             
         except Exception as e:
             LOGGER.error(f"Evaluation failed: {str(e)}")
