@@ -277,9 +277,14 @@ class SimulationController:
                 raise
             self.admin.collect(self.container, job_stage, output_dir)
         finally:
-            self.admin.save_logs(self.container, job_name,
-                                 os.path.join(output_dir, LOG_FILE))
-            self.admin.delete_job(self.container, job_name)
+            try:
+                self.admin.save_logs(self.container, job_name,
+                                     os.path.join(output_dir, LOG_FILE))
+            except OSError as err:
+                # A host log write failure must not replace the test case's outcome.
+                LOGGER.warning("could not save the log of simulation job %s: %s", job_name, err)
+            finally:
+                self.admin.delete_job(self.container, job_name)
         return terminated
 
     @staticmethod

@@ -419,6 +419,39 @@ class ControllerRunTest(unittest.TestCase):
         self.assertEqual(record["status"], "TIMEOUT")
         self.assertIn("peak_memory_mb", record["system_metrics"])
 
+    def test_log_write_error_preserves_success_and_cleanup(self):
+        admin = self.controller.admin
+        admin.run_job.return_value = {"exitCode": 0, "message": json.dumps(
+            {"status": "SUCCESS", "metrics": {"accuracy": 1.0}})}
+        admin.save_logs.side_effect = PermissionError("cannot write sandbox.log")
+        testcase = self._testcase()
+        with self.assertLogs(sc.LOGGER, level="WARNING") as logs:
+            result = self.controller.run_sandboxed(testcase, self.workspace)
+        self.assertEqual((result["status"], result["accuracy"]), ("SUCCESS", 1.0))
+        self.assertIn("cannot write sandbox.log", "\n".join(logs.output))
+        admin.delete_job.assert_called_once_with("c-edge0", f"ianvs-{testcase.id}")
+
+    def test_log_write_error_preserves_job_failure(self):
+        admin = self.controller.admin
+        failure = JobFailure("TIMEOUT", "too slow")
+        admin.run_job.side_effect = failure
+        admin.save_logs.side_effect = OSError("cannot write sandbox.log")
+        testcase = self._testcase()
+        with self.assertRaises(JobFailure) as ctx:
+            self.controller.run_sandboxed(testcase, self.workspace)
+        self.assertIs(ctx.exception, failure)
+        admin.delete_job.assert_called_once_with("c-edge0", f"ianvs-{testcase.id}")
+        with open(os.path.join(testcase.output_dir, runner.RESULT_FILE), encoding="utf-8") as file:
+            self.assertEqual(json.load(file)["status"], "TIMEOUT")
+
+    def test_unexpected_log_error_still_deletes_job(self):
+        admin = self.controller.admin
+        admin.save_logs.side_effect = ValueError("unexpected log error")
+        testcase = self._testcase()
+        with self.assertRaisesRegex(ValueError, "unexpected log error"):
+            self.controller.run_sandboxed(testcase, self.workspace)
+        admin.delete_job.assert_called_once_with("c-edge0", f"ianvs-{testcase.id}")
+
     def test_oom_failure_carries_system_metrics(self):
         admin = self.controller.admin
         admin.run_job.return_value = {"exitCode": 137, "reason": "Error",
