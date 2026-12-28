@@ -21,7 +21,9 @@ directory. When the job ends, it turns the samples into the system metrics of th
 test case. Nothing runs inside the test case, so its behaviour is unchanged.
 """
 
+import math
 import os
+import re
 from datetime import datetime, timezone
 
 from core.common.log import LOGGER
@@ -73,6 +75,8 @@ def parse_sample(text):
             numbers = [float(field) for field in fields]
         except ValueError:
             continue
+        if not all(math.isfinite(number) for number in numbers):
+            continue
         if key in ("io", "net") and len(numbers) == 2:
             sample[f"{key}_in"], sample[f"{key}_out"] = numbers
         elif len(numbers) == 1:
@@ -106,10 +110,23 @@ def directory_size_mb(directory):
     return round(total / MB, 3)
 
 
+_RFC3339_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$"
+)
+
+
 def _rfc3339(value):
+    if not isinstance(value, str):
+        return None
+    match = _RFC3339_RE.match(value.strip())
+    if not match:
+        return None
+    base, frac, tz_part = match.groups()
+    micros = f".{frac[:6].ljust(6, '0')}" if frac else ""
+    offset = "+00:00" if tz_part == "Z" else tz_part
     try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
-    except (TypeError, ValueError):
+        return datetime.fromisoformat(f"{base}{micros}{offset}").astimezone(timezone.utc)
+    except ValueError:
         return None
 
 
@@ -198,7 +215,7 @@ class SystemMetricsProfiler:
     def _network(self, wall):
         traffic = [(s["t"], s.get("net_in", 0.0) + s.get("net_out", 0.0))
                    for s in self.samples if "net_in" in s or "net_out" in s]
-        bits = (traffic[-1][1] - traffic[0][1]) * 8 if len(traffic) > 1 else 0.0
+        bits = max(0.0, traffic[-1][1] - traffic[0][1]) * 8 if len(traffic) > 1 else 0.0
         return {
             "network_bandwidth_mbps_avg": self._per_second(bits / 1e6, wall),
             "network_bandwidth_mbps_peak": round(self._peak_rate(traffic, 8 / 1e6), 4),
@@ -216,7 +233,7 @@ class SystemMetricsProfiler:
             return float(reported)
         finish = _rfc3339(terminated.get("finishedAt"))
         if self.started is not None and finish:
-            elapsed = finish.replace(tzinfo=timezone.utc).timestamp() - self.started
+            elapsed = finish.timestamp() - self.started
             if elapsed > 0:
                 return elapsed
         return self.container_span(terminated)
@@ -228,7 +245,7 @@ class SystemMetricsProfiler:
         if start and finish and finish > start:
             return (finish - start).total_seconds()
         if len(self.samples) > 1:
-            return self.samples[-1]["t"] - self.samples[0]["t"]
+            return max(0.0, self.samples[-1]["t"] - self.samples[0]["t"])
         return 0.0
 
     def metrics(self, terminated, oom, output_dir, reported_wall_time=None):
