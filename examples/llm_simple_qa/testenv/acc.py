@@ -14,22 +14,14 @@
 
 from sedna.common.class_factory import ClassType, ClassFactory
 
-__all__ = ["acc"]
+from core.common.utils import get_choice_letter
 
-def get_last_letter(input_string):
-    if not input_string or not any(char.isalpha() for char in input_string):
-        return None
-    
-    for char in reversed(input_string):
-        if 'A' <= char <= 'D':
-            return char
-        
-    return None
+__all__ = ["acc"]
 
 
 @ClassFactory.register(ClassType.GENERAL, alias="acc")
 def acc(y_true, y_pred):
-    y_pred = [get_last_letter(pred) for pred in y_pred]
+    y_pred = [get_choice_letter(pred) for pred in y_pred]
     print(y_true)
     print(y_pred)
         

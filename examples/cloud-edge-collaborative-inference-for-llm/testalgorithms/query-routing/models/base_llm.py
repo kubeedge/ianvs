@@ -15,16 +15,7 @@
 import os
 import json
 
-def extract_prediction(input_string):
-    """Extract the prediction from the completion. This function is used when caching the responses.
-    """
-    if not input_string or not any(char.isalpha() for char in input_string):
-        return None
-    # Find the last letter in the string
-    for char in reversed(input_string):
-        if 'A' <= char <= 'D':
-            return char
-    return None
+from core.common.utils import get_choice_letter
 
 
 class BaseLLM:
@@ -135,7 +126,7 @@ class BaseLLM:
 
             response = self._infer(messages)
 
-            prediction = extract_prediction(response.get("completion"))
+            prediction = get_choice_letter(response.get("completion"))
 
             response["prediction"] = prediction
 
