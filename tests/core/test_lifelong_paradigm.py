@@ -25,11 +25,17 @@ Change tests fail on the unmodified code and pass after S3.
 
 import os
 
+import joblib
 import pytest
+from sedna.algorithms.seen_task_learning.artifact import Model, TaskGroup
+from sedna.common.class_factory import ClassFactory, ClassType
+from sedna.datasources import BaseDataSource
 
+from core.testcasecontroller.algorithm.module import Module
 from core.testcasecontroller.algorithm.paradigm.lifelong_learning.lifelong_learning import (
     LifelongLearning,
 )
+from core.testenvmanager.dataset import Dataset
 
 
 class _RecordingJob:
@@ -101,6 +107,9 @@ class _InferenceJob:
     def __init__(self):
         self.calls = []
 
+    def detect_unseen_samples(self, data, **kwargs):
+        return []
+
     def inference_lifelong(self, data, **kwargs):
         self.calls.append(kwargs)
         return ["pred"], False, []
@@ -159,3 +168,110 @@ def test_train_returns_the_cloud_task_index(tmp_path):
     index = paradigm._train("previous/index.pkl", object(), 1)  # pylint: disable=protected-access
 
     assert index == "cloud/index.pkl"
+
+
+# _inference() with the real job, dataset and module classes
+
+
+@ClassFactory.register(ClassType.UTD)
+class _ByIndexRecognizer:
+    """Marks the samples at `unseen` as unseen, returned last one first."""
+
+    calls = []
+
+    def __init__(self, task_index, unseen=(), **kwargs):
+        self.unseen = unseen
+
+    def __call__(self, samples, **kwargs):
+        self.calls.append((len(samples.x), kwargs))
+        seen, unseen = BaseDataSource(data_type="test"), BaseDataSource(data_type="test")
+        seen.x = [list(x) for i, x in enumerate(samples.x) if i not in self.unseen]
+        unseen.x = [list(samples.x[i]) for i in sorted(self.unseen, reverse=True)]
+        return seen, unseen
+
+
+@ClassFactory.register(ClassType.UTD)
+class _FailingRecognizer:
+    def __init__(self, task_index, **kwargs):
+        pass
+
+    def __call__(self, samples):
+        raise RuntimeError("recognizer failed")
+
+
+class _Predictor:
+    calls = []
+
+    def predict(self, x, **kwargs):
+        self.calls.append(len(x))
+        return [os.path.basename(sample[0]) for sample in x]
+
+
+def _run_inference(tmp_path, monkeypatch, samples, recognizer=None, mode=None, **params):
+    """Run _inference() on `samples` image/depth pairs."""
+    # _inference() sets these for Sedna; let monkeypatch restore them.
+    for name in ("INFERENCE_RESULT_DIR", "OUTPUT_URL", "MODEL_URLS", "LOCAL_TEST"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.setenv("BACKEND_TYPE", "BASE")
+    monkeypatch.setenv("EDGE_OUTPUT_URL", str(tmp_path / "edge"))
+    monkeypatch.setattr(_ByIndexRecognizer, "calls", [])
+    monkeypatch.setattr(_Predictor, "calls", [])
+
+    lines = []
+    for i in range(samples):
+        files = [tmp_path / f"{i}.png", tmp_path / f"{i}-depth.png"]
+        for file in files:
+            file.touch()
+        lines.append(f"{files[0]} {files[1]} label-{i}\n")
+    data_index = tmp_path / "eval.txt"
+    data_index.write_text("".join(lines))
+
+    group = TaskGroup("task", [])
+    group.model = Model(0, "task", _Predictor(), {})
+    task_index = str(tmp_path / "index.pkl")
+    joblib.dump({"seen_task": {"extractor": [1], "task_groups": [group]}}, task_index)
+
+    modules = {}
+    if recognizer:
+        module = Module({"type": "unseen_sample_recognition", "name": recognizer})
+        module.hyperparameters = params
+        modules[module.type] = module
+    paradigm = LifelongLearning(str(tmp_path / "workspace"), dataset=Dataset, modules=modules,
+                                model_eval={"model_metric": {"mode": mode} if mode else {}})
+
+    return paradigm._inference(task_index, str(data_index), 2)  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("samples, unseen", [
+    (4, [0, 1, 2, 3]),
+    (4, []),
+    (4, [0, 2]),
+    (1, [0]),
+    (1, []),
+])
+def test_inference_uses_configured_recognizer(tmp_path, monkeypatch, samples, unseen):
+    results, unseen_samples = _run_inference(
+        tmp_path, monkeypatch, samples, "_ByIndexRecognizer", unseen=unseen)
+
+    assert unseen_samples.y.tolist() == [f"label-{i}" for i in unseen]
+    assert [os.path.basename(x[0]) for x in unseen_samples.x] == [f"{i}.png" for i in unseen]
+    assert results == [[f"{i}.png"] for i in range(samples)]
+    assert _ByIndexRecognizer.calls == [(samples, {})]
+    assert _Predictor.calls == [1] * samples
+
+
+def test_inference_passes_mode_to_recognizer(tmp_path, monkeypatch):
+    _run_inference(tmp_path, monkeypatch, 2, "_ByIndexRecognizer", mode="hard-example-mining")
+
+    assert _ByIndexRecognizer.calls == [(2, {"mode": "hard-example-mining"})]
+
+
+def test_inference_defaults_to_sedna_recognizer(tmp_path, monkeypatch):
+    _, unseen_samples = _run_inference(tmp_path, monkeypatch, 4)
+
+    assert unseen_samples.y.tolist() == ["label-2", "label-3"]
+
+
+def test_inference_raises_when_recognizer_fails(tmp_path, monkeypatch):
+    with pytest.raises(RuntimeError, match="recognizer failed"):
+        _run_inference(tmp_path, monkeypatch, 4, "_FailingRecognizer")

@@ -108,6 +108,12 @@ class IanvsLifelongLearning(LifelongLearning):
             data, task_index, **kwargs)
         return res, _unseen_flags(data, unseen_samples), tasks
 
+    def detect_unseen_samples(self, data, **kwargs):
+        """Samples of `data` that the configured recognizer finds unseen."""
+        _, unseen_samples = self._recognize_unseen_samples(
+            data, self._lifelong_task_index(), **kwargs)
+        return unseen_samples.x if unseen_samples.x is not None else []
+
     def _lifelong_task_index(self):
         """Path of the cloud index that core passed in MODEL_URLS."""
         task_index_url = Context.get_parameters(
