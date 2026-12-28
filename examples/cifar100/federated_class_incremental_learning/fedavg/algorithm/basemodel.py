@@ -122,11 +122,11 @@ class BaseModel:
 
     def predict(self, data, **kwargs):
         result = {}
-        for data in data.x:
-            x = np.load(data)
+        for file in data:
+            x = np.load(file)
             logits = self.model(x, training=False)
             pred = tf.cast(tf.argmax(logits, axis=1), tf.int32)
-            result[data] = pred.numpy()
+            result[file] = pred.numpy()
         logging.info("finish predict")
         return result
 
