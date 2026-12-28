@@ -3,6 +3,7 @@ import importlib.util
 import json
 from datetime import datetime, timezone
 import os
+import shlex
 import tempfile
 import unittest
 import uuid
@@ -558,6 +559,30 @@ class ObserverTest(unittest.TestCase):
 
 
 class NetworkAndSamplingCommandsTest(unittest.TestCase):
+
+    def test_sample_pod_preserves_workspace_path(self):
+        for path in (
+            "/tmp/ianvs_workspace/output",
+            "/tmp/ianvs workspace/output",
+        ):
+            with self.subTest(path=path):
+                with mock.patch.object(
+                    sja, "_run", return_value=mock.Mock(stdout="")
+                ) as run:
+                    sja.SimulationJobAdministrator.sample_pod(
+                        "node", "/sys/fs/cgroup/test", 123, path
+                    )
+
+                command = run.call_args.args[0][-1]
+                disk_command = command.split(
+                    "echo du=$(", 1
+                )[1].split(" 2>/dev/null", 1)[0]
+
+                self.assertEqual(
+                    shlex.split(disk_command),
+                    ["du", "-sk", path],
+                )
+
     def test_apply_network(self):
         with mock.patch.object(sja, "_run", return_value=mock.Mock(stdout="veth1\n")) as run:
             SimulationJobAdministrator.apply_network("c-edge0", "42", "10.0.0.5", 50, 20)
