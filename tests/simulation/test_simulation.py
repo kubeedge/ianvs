@@ -1,4 +1,7 @@
 """Tests for the simulation config and system admin."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import shutil
+import threading
 import unittest
 from unittest import mock
 
@@ -57,6 +60,46 @@ class AdminTest(unittest.TestCase):
                 mock.patch.dict(admin.os.environ, {"SEDNA_INSTALL_URL": "file:///x.sh"}):
             admin._fetch_installer()
             self.assertEqual(run.call_args[0][0][-1], "file:///x.sh")
+
+    @unittest.skipUnless(shutil.which("curl"), "installer downloads require curl")
+    def test_installer_retries_transient_http_errors_only(self):
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                if self.path == "/missing":
+                    self.send_error(404)
+                elif len(requests) == 1:
+                    self.send_error(503)
+                else:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"#!/bin/bash\n")
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}"
+        with mock.patch.dict(admin.os.environ, {"NO_PROXY": "127.0.0.1",
+                                               "no_proxy": "127.0.0.1"}):
+            admin.os.environ["SEDNA_INSTALL_URL"] = url + "/install"
+            self.assertEqual(admin._fetch_installer(), b"#!/bin/bash\n")
+            admin.os.environ["SEDNA_INSTALL_URL"] = url + "/missing"
+            with self.assertRaisesRegex(RuntimeError, r"curl.*22.*404"):
+                admin._fetch_installer()
+        self.assertEqual(requests, ["/install", "/install", "/missing"])
+
+    def test_missing_curl(self):
+        with mock.patch.object(admin, "_run", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "curl"):
+                admin._fetch_installer()
 
     def test_failed_build_cleans_up(self):
         sim = Simulation({"cluster_name": "c"})

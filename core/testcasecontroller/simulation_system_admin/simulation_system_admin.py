@@ -18,6 +18,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 
 from core.common.log import LOGGER
 
@@ -205,10 +206,18 @@ def _fetch_installer():
     url = os.environ.get(SEDNA_INSTALL_URL_ENV) or SEDNA_INSTALL_URL
     if url != SEDNA_INSTALL_URL:
         LOGGER.info("using the sedna installer %s", url)
-    ret = _run(["curl", "-fsSL", url], capture_output=True)
-    if ret is None or ret.returncode != 0:
-        raise RuntimeError(f"failed to download the installer from {url}")
-    return ret.stdout
+    # A seekable output file lets curl discard partial script bytes before a retry.
+    with tempfile.NamedTemporaryFile() as script:
+        ret = _run(["curl", "-fsSL", "--retry", "3", "--retry-max-time", "90",
+                    "--connect-timeout", "10", "--max-time", "60",
+                    "--output", script.name, "--", url], capture_output=True)
+        if ret is None:
+            raise RuntimeError("cannot download the installer: curl is missing or not executable")
+        if ret.returncode != 0:
+            detail = ret.stderr.decode(errors="replace").strip()
+            raise RuntimeError(f"failed to download the installer from {url}: "
+                               f"curl exited with code {ret.returncode}: {detail}")
+        return script.read()
 
 
 def build_simulation_enviroment(simulation):
