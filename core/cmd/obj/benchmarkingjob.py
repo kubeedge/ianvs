@@ -19,6 +19,7 @@ import os
 
 from core.common import utils
 from core.common.constant import TestObjectType
+from core.common.log import LOGGER
 from core.testenvmanager.testenv import TestEnv
 from core.storymanager.rank import Rank
 from core.testcasecontroller.simulation import Simulation
@@ -91,6 +92,7 @@ class BenchmarkingJob:
         if self.simulation is not None:
             build_simulation_environment(self.simulation)
 
+        completed = False
         try:
             self.test_env.prepare()
 
@@ -109,9 +111,18 @@ class BenchmarkingJob:
             if test_results:
                 self.rank.save(succeed_testcases, test_results, output_dir=self.workspace)
                 self.rank.plot()
+            completed = True
         finally:
             if self.simulation is not None:
-                destroy_simulation_environment(self.simulation)
+                try:
+                    code = destroy_simulation_environment(self.simulation)
+                    if code != 0:
+                        raise RuntimeError(f"simulation cleanup failed with exit code {code}")
+                except (RuntimeError, OSError) as err:
+                    if completed:
+                        raise
+                    # Keep the original benchmark exception as the primary failure.
+                    LOGGER.error("simulation cleanup also failed: %s", err)
 
     def _parse_config(self, config: dict):
         # pylint: disable=C0103
