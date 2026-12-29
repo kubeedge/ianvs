@@ -192,6 +192,24 @@ the test set, and writes results to `./workspace/`.
 Numbers will vary by hardware. The full leaderboard CSV is saved at
 `./workspace/benchmarkingjob/rank/all_rank.csv`.
 
+### Run in the simulation sandbox
+
+To see how the example runs on a small edge device, here one with 2 CPU cores and
+2 GB of memory, run the same job with its sandbox config. The dataset and the model
+must be in place first, as in steps 5 and 6.
+
+```bash
+ianvs -f examples/llm-edge-benchmark-suite/single_task_bench/benchmarkingjob.yaml \
+      -s tests/simulation/llm_edge_single_task/sandbox.yaml
+```
+
+The leaderboard then also has the status of the run, and the system metrics, such as
+run time, peak memory and CPU utilization, are in `all_rank.csv`.
+
+The sandbox needs a Linux host with Docker and kind. See the
+[simulation guide](../../../docs/guides/how-to-build-simulation-env.md) for the setup
+and the meaning of each metric.
+
 ## 10. Metrics
 
 | Metric | Unit | Definition |

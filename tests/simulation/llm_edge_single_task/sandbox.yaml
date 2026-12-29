@@ -1,0 +1,29 @@
+# Runs the llm-edge-benchmark-suite single-task example (llama.cpp, Qwen1.5-0.5B-Chat GGUF) in
+# the Simulation Sandbox, with the example's own benchmarking job, test environment and
+# algorithm, unchanged. The example reads the GGUF model from ./models/qwen and the dataset
+# from ./dataset, as its README describes; the sandbox copies both onto the edge node.
+# From the Ianvs root:
+#   ianvs -f examples/llm-edge-benchmark-suite/single_task_bench/benchmarkingjob.yaml \
+#         -s tests/simulation/llm_edge_single_task/sandbox.yaml
+simulation:
+  cloud_number: 1
+  edge_number: 1
+  cluster_name: "llm-single-task-sandbox"
+  kubeedge_version: "v1.21.0"
+sandbox_profile:
+  enabled: true
+  # the example is tested on Python 3.8 to 3.10; the full image, not slim, has the C/C++
+  # compiler that builds llama-cpp-python
+  base_image: "python:3.10"
+  # CPU-only PyTorch first, then the example's own requirements, which keep that build
+  requirements:
+    - "./tests/simulation/llm_edge_single_task/requirements-torch-cpu.txt"
+    - "./examples/llm-edge-benchmark-suite/single_task_bench/requirements.txt"
+    - "./tests/simulation/llm_edge_single_task/requirements-extra.txt"
+  timeout: 1800
+  system_metrics: "all"
+device_simulation:
+  max_memory_mb: 2048
+  max_cpu_cores: 2
+  network_bandwidth_mbps: 50
+  network_latency_ms: 20

@@ -1,0 +1,2 @@
+# testalgorithms/basemodel.py imports psutil, which the example's requirements.txt does not list
+psutil
