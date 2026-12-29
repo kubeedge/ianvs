@@ -263,15 +263,15 @@ class FederatedLearning(ParadigmBase):
             thread.join()
         LOGGER.info("finish training")
 
-    # pylint: disable=unused-argument
     def llm_train(self, train_datasets, **kwargs):
         """train——multi-threading to perform client local training for llm mode
         Args:
             train_datasets (list): train data for each client
+            **kwargs: passed on to each client's train call, e.g. the current round
         """
         LOGGER.info(
             f"Starting local training for {self.clients_number} clients "
-            f"on round {self.rounds + 1} using {self.gpu_num} GPU(s)"
+            f"on round {kwargs.get('round', 0) + 1} using {self.gpu_num} GPU(s)"
         )
         task_q = Queue()
         for idx in range(self.clients_number):
@@ -290,6 +290,7 @@ class FederatedLearning(ParadigmBase):
                     train_datasets=train_datasets,
                     validation_datasets=None,
                     device_id=gpu_idx,
+                    **kwargs,
                 )
                 LOGGER.info(f"GPU-{gpu_idx} finished client {client_idx}")
                 task_q.task_done()
