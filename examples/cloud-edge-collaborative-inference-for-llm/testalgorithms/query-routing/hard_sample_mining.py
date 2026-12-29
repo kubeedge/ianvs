@@ -148,7 +148,7 @@ class BERTFilter(BaseFilter, abc.ABC):
             query string
         """
         query = data.get("query")
-        if "query" in query:
+        if isinstance(query, dict):
             return query["query"][:self.max_length]
         else:
             return query[:self.max_length]
