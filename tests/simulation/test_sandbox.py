@@ -312,6 +312,27 @@ class JobAdministratorTest(unittest.TestCase):
             admin.run_job({"metadata": {"name": "j"}}, 10)
         self.assertEqual(ctx.exception.status, "EXEC_FAILURE")
 
+    def test_run_job_image_pull_backoff(self):
+        admin = SimulationJobAdministrator("c")
+        pods = {"items": [{"status": {"containerStatuses": [
+            {"state": {"waiting": {"reason": "ImagePullBackOff", "message": "pull failed"}}}]}}]}
+        admin.kubectl = mock.Mock(side_effect=["applied", json.dumps(pods)])
+        with self.assertRaises(JobFailure) as ctx:
+            admin.run_job({"metadata": {"name": "j"}}, 10)
+        self.assertEqual(ctx.exception.status, "EXEC_FAILURE")
+        self.assertIn("ImagePullBackOff", str(ctx.exception))
+
+    def test_run_job_unschedulable_pod(self):
+        admin = SimulationJobAdministrator("c")
+        pods = {"items": [{"status": {"phase": "Pending", "conditions": [
+            {"type": "PodScheduled", "status": "False", "reason": "Unschedulable",
+             "message": "0/3 nodes are available: 1 Insufficient memory"}]}}]}
+        admin.kubectl = mock.Mock(side_effect=["applied", json.dumps(pods)])
+        with self.assertRaises(JobFailure) as ctx:
+            admin.run_job({"metadata": {"name": "j"}}, 10)
+        self.assertEqual(ctx.exception.status, "EXEC_FAILURE")
+        self.assertIn("Unschedulable", str(ctx.exception))
+
     def test_run_job_timeout(self):
         admin = SimulationJobAdministrator("c")
         admin.kubectl = mock.Mock(side_effect=["applied"] + [json.dumps({"items": []})] * 5)

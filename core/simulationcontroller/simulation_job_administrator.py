@@ -54,6 +54,15 @@ EDGE_CNI_CONFIG = "/etc/cni/net.d/10-edgecni.conflist"
 EDGE_READY_TIMEOUT_S = 120
 # the Ianvs repo files the image needs, relative to the repo root
 _IMAGE_SOURCES = ("core", "requirements.txt", os.path.join("resources", "third_party"))
+_FATAL_WAITING_REASONS = (
+    "ErrImageNeverPull",
+    "ErrImagePull",
+    "ImagePullBackOff",
+    "InvalidImageName",
+    "CreateContainerError",
+    "CreateContainerConfigError",
+    "RunContainerError",
+)
 
 DOCKERFILE = """\
 FROM {base_image}
@@ -409,15 +418,22 @@ class SimulationJobAdministrator:
             for pod in pods:
                 if on_poll is not None:
                     on_poll(pod)
-                for status in pod.get("status", {}).get("containerStatuses", []):
+                pod_status = pod.get("status", {})
+                for status in pod_status.get("containerStatuses", []):
                     terminated = status.get("state", {}).get("terminated")
                     if terminated:
                         return terminated
                     waiting = status.get("state", {}).get("waiting", {})
-                    if waiting.get("reason") in ("ErrImageNeverPull", "CreateContainerError",
-                                                 "CreateContainerConfigError"):
+                    if waiting.get("reason") in _FATAL_WAITING_REASONS:
                         raise JobFailure("EXEC_FAILURE",
                                          f"{waiting['reason']}: {waiting.get('message', '')}")
+                for condition in pod_status.get("conditions", []):
+                    if (condition.get("type") == "PodScheduled"
+                            and condition.get("status") == "False"
+                            and condition.get("reason") == "Unschedulable"):
+                        message = condition.get("message", "")
+                        detail = f"Unschedulable: {message}" if message else "Unschedulable"
+                        raise JobFailure("EXEC_FAILURE", detail)
             time.sleep(POLL_INTERVAL_S)
         raise JobFailure("TIMEOUT", f"job {job_name} did not finish within {timeout} s")
 
