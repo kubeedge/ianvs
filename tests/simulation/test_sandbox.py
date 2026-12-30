@@ -609,6 +609,50 @@ class RunnerNetworkTest(unittest.TestCase):
         self.assertEqual(runner.to_jsonable({"a": Scalar(), "b": (1, "x")}),
                          {"a": 0.5, "b": [1, "x"]})
 
+    def test_extended_precision_jsonable(self):
+        import numpy as np
+        values = {"long": np.longdouble("0.125"),
+                  "array": np.array([0.125, 0.25], dtype=np.longdouble),
+                  "scalar": np.array(0.125, dtype=np.longdouble),
+                  "float32": np.float32(0.125), "integer": np.int64(7)}
+        self.assertEqual(json.loads(json.dumps(runner.to_jsonable(values))),
+                         {"long": 0.125, "array": [0.125, 0.25],
+                          "scalar": 0.125, "float32": 0.125, "integer": 7})
+
+    def test_longdouble_range_errors_are_not_successful_metrics(self):
+        import numpy as np
+        if np.finfo(np.longdouble).maxexp <= np.finfo(float).maxexp:
+            self.skipTest("longdouble has no wider exponent range")
+        limits = np.finfo(np.longdouble)
+        for number in (limits.max, -limits.max, limits.tiny, -limits.tiny,
+                       np.longdouble("nan"), np.longdouble("inf")):
+            with self.subTest(number=number):
+                with self.assertRaisesRegex(ArithmeticError, "float range"):
+                    runner.to_jsonable({"metric": np.array([number, number])})
+        self.assertEqual(runner.to_jsonable(np.longdouble("-0.0")), 0.0)
+
+    @unittest.skipUnless(importlib.util.find_spec("sedna"), "needs the sedna lib")
+    def test_longdouble_metric_reports_success(self):
+        import numpy as np
+        from core.testcasecontroller.testcase import TestCase
+        example = os.path.join("tests", "simulation", "sandbox_example")
+        testcase_id = str(uuid.uuid1())
+        with tempfile.TemporaryDirectory() as workspace:
+            out = os.path.join(workspace, "threshold_classifier", testcase_id)
+            log = os.path.join(workspace, "termination-log")
+            with mock.patch.object(TestCase, "run", return_value={"accuracy": np.longdouble("0.125")}):
+                code = runner.main(["--testenv", os.path.join(example, "testenv", "testenv.yaml"),
+                                    "--algorithm-name", "threshold_classifier",
+                                    "--algorithm-url",
+                                    os.path.join(example, "testalgorithms", "algorithm.yaml"),
+                                    "--modules-index", "0", "--testcase-id", testcase_id,
+                                    "--workspace", workspace, "--output-dir", out],
+                                   termination_log=log)
+            with open(log, encoding="utf-8") as file:
+                result = json.load(file)
+            self.assertEqual((code, result["status"]), (0, "SUCCESS"), result)
+            self.assertEqual(result["metrics"]["accuracy"], 0.125)
+
     def test_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as out:
             log = os.path.join(out, "termination-log")
