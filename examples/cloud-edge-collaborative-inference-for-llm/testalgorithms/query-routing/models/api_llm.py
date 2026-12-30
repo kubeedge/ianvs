@@ -128,7 +128,7 @@ class APIBasedLLM(BaseLLM):
                 prompt_tokens = usage.prompt_tokens
                 completion_tokens = usage.completion_tokens
             else:
-                prompt_tokens = len(messages[0]['content'].split())  # Approximate
+                prompt_tokens = sum(len(m['content'].split()) for m in messages)  # Approximate
                 completion_tokens = len(text.split())  # Approximate
 
             if internal_token_latency:
