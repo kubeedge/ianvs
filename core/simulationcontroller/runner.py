@@ -24,11 +24,13 @@ a ConfigMap themselves. A copy is kept in the test case's output directory.
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
 import traceback
 import uuid
+from numbers import Real
 
 RESULT_FILE = "sandbox_result.json"
 TERMINATION_LOG = "/dev/termination-log"
@@ -66,7 +68,15 @@ def to_jsonable(value):
     for method in ("item", "tolist"):
         if hasattr(value, method):
             try:
-                return to_jsonable(getattr(value, method)())
+                converted = getattr(value, method)()
+                # Extended-precision real scalars may return another scalar of
+                # the same type instead of a Python float.
+                if type(converted) is type(value) and isinstance(converted, Real):
+                    number = float(converted)
+                    if not math.isfinite(number) or (number == 0 and converted != 0):
+                        raise ArithmeticError("metric outside the finite float range")
+                    return number
+                return to_jsonable(converted)
             except (TypeError, ValueError):
                 continue
     return str(value)
