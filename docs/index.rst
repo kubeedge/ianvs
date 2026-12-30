@@ -61,6 +61,8 @@ Start your journey on Ianvs with the following links:
     Incremental Learning: BasicIL-FPN <proposals/algorithms/incremental-learning/basicIL-fpn>
     Lifelong Learning: RFNet <proposals/algorithms/lifelong-learning/Cloud-Robotic AI Benchmarking for Edge-cloud Collaborative Lifelong Learning>
     Joint Inference : Query-Routing <proposals/algorithms/joint-inference/query-routing>
+    Lifelong Learning: Unknown Task Processing <proposals/algorithms/lifelong-learning/Unknown_Task_Processing_Algorithm_based_on_Lifelong_Learning_of_Ianvs>
+    Lifelong Learning: Unknown Task Recognition <proposals/algorithms/lifelong-learning/Unknown_Task_Recognition_Algorithm_Reproduction_based_on_Lifelong_Learning_of_Ianvs>
 
 .. toctree::
     :maxdepth: 1
