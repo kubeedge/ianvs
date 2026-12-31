@@ -277,3 +277,36 @@ def test_train_and_eval_read_a_table_with_its_label(tmp_path, monkeypatch, table
     data, = job.data
     assert list(data.x.columns) == ["season", "temperature"]
     assert data.y.tolist() == [0, 2, 1, 2]
+
+
+@pytest.mark.parametrize("label, message", [
+    ("", "label must be provided"),
+    ("prefrence", r"comfort\.csv is missing or has no column for dataset's label\(prefrence\)"),
+])
+@pytest.mark.parametrize("step", ["_train", "_eval", "_inference"])
+def test_a_table_with_a_wrong_label_is_refused(tmp_path, monkeypatch, table, step, label, message):
+    monkeypatch.setattr(
+        "core.testcasecontroller.algorithm.paradigm.lifelong_learning."
+        "lifelong_learning.get_metric_func", lambda metric: ("accuracy", None))
+    paradigm = _paradigm_with_dataset(tmp_path, _DataJob(), label=label)
+
+    with pytest.raises(ValueError, match=message):
+        getattr(paradigm, step)("cloud/index.pkl", table, 1)
+
+
+def test_a_missing_table_is_not_blamed_on_the_label_alone(tmp_path):
+    paradigm = _paradigm_with_dataset(tmp_path, _DataJob(), label="preference")
+
+    with pytest.raises(ValueError, match=r"gone\.csv is missing or has no column"):
+        paradigm._load_data(str(tmp_path / "gone.csv"), "eval")  # pylint: disable=protected-access
+
+
+def test_a_table_without_rows_is_read(tmp_path):
+    path = tmp_path / "empty.csv"
+    path.write_text("season,temperature,preference\n", encoding="utf-8")
+    paradigm = _paradigm_with_dataset(tmp_path, _DataJob(), label="preference")
+
+    data = paradigm._load_data(str(path), "eval")  # pylint: disable=protected-access
+
+    assert list(data.x.columns) == ["season", "temperature"]
+    assert len(data.x) == len(data.y) == 0

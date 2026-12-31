@@ -451,7 +451,15 @@ class LifelongLearning(ParadigmBase):
         if get_file_format(data_file) == DatasetFormat.CSV.value:
             # Sedna parses a table as a whole and splits off the label column;
             # _data_feature_process only understands one line of an index file.
-            return self.dataset.load_data(data_file, data_type, label=self.dataset.label)
+            label = self.dataset.label
+            if not label:
+                raise ValueError(f"dataset's label must be provided to read the table {data_file}.")
+            data = self.dataset.load_data(data_file, data_type, label=label)
+            if data.x is None:
+                # Sedna skips a file that is missing or has no label column.
+                raise ValueError(f"{data_file} is missing or has no column for "
+                                 f"dataset's label({label}).")
+            return data
 
         return self.dataset.load_data(data_file, data_type,
                                       feature_process=_data_feature_process)
