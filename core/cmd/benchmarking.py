@@ -30,15 +30,19 @@ def main():
         parser = _generate_parser()
         args = parser.parse_args()
         config_file = args.benchmarking_config_file
-        if not utils.is_local_file(config_file):
+        if not config_file or not utils.is_local_file(config_file):
             raise SystemExit(f"not found benchmarking config({config_file}) file in local")
 
-        config = utils.yaml2dict(args.benchmarking_config_file)
+        config = utils.yaml2dict(config_file)
         job_config = config[str.lower(BenchmarkingJob.__name__)]
         if args.sandbox_config_file:
             # the sandbox blocks run the job's own, unchanged files in the simulation sandbox
             job_config = {**job_config, **load_sandbox_config(args.sandbox_config_file)}
         job = BenchmarkingJob(job_config)
+        if args.dry_run:
+            job.dry_run()
+            LOGGER.info("dry run completed successfully.")
+            return
         job.run()
 
         LOGGER.info("benchmarkingjob runs successfully.")
@@ -63,6 +67,12 @@ def _generate_parser():
                         help="run the test cases of the benchmarking job in the simulation "
                              "sandbox, with the simulation, sandbox_profile and "
                              "device_simulation blocks of this yaml/yml file.")
+
+    parser.add_argument("--dry-run",
+                        action="store_true",
+                        help="validate configs and log the resolved execution plan "
+                             "without preparing datasets, building a cluster, or "
+                             "running test cases.")
 
     parser.add_argument('-v',
                         '--version',

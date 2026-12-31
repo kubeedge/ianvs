@@ -8,7 +8,7 @@ For example:
 ```shell
 $ ianvs -h
 usage: ianvs [-h] [-f [BENCHMARKING_CONFIG_FILE]] [-s SANDBOX_CONFIG_FILE]
-             [-v]
+             [--dry-run] [-v]
 
 AI Benchmarking Tool
 
@@ -22,6 +22,9 @@ optional arguments:
                         simulation sandbox, with the simulation,
                         sandbox_profile and device_simulation blocks of this
                         yaml/yml file.
+  --dry-run             validate configs and log the resolved execution plan
+                        without preparing datasets, building a cluster, or
+                        running test cases.
   -v, --version         show program version info and exit.
 
 ```
@@ -73,6 +76,19 @@ ianvs -f examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/benc
 ```
 
 The example's job stays unchanged: the sandbox config file adds the `simulation`, `sandbox_profile` and `device_simulation` blocks, and each test case runs as a Kubernetes Job on a simulated edge node. Refer to [How to build simulation env].
+
+### Validate configs without running (`--dry-run`)
+
+Command line: `ianvs -f [BENCHMARKING_CONFIG_FILE] --dry-run` (or with `-s [SANDBOX_CONFIG_FILE]`)  
+For example:
+
+```shell
+ianvs -f examples/cityscapes-synthia/lifelong_learning_bench/curb-detection/benchmarkingjob.yaml \
+  -s tests/simulation/curb_detection/sandbox.yaml \
+  --dry-run
+```
+
+Validates the benchmarking job, optional sandbox config, test environment, rank settings, and algorithm configs, then logs the resolved execution plan (workspace path, dataset inputs, sandbox limits, and expanded test cases) without preparing datasets, creating a simulation cluster, importing runtime algorithm modules, or running training.
 
 [details of example]: ../guides/quick-start.md
 [How to build simulation env]: ../guides/how-to-build-simulation-env.md
