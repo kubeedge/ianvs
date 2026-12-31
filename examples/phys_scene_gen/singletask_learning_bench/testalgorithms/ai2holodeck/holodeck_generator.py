@@ -193,6 +193,23 @@ if __name__ == "__main__":
         help="Whether to generate a single room scene.",
         default="False",
     )
+    parser.add_argument(
+        "--gapartnet_annotations_path",
+        help="Path to GAPartNet annotations JSON file.",
+        default=None,
+    )
+    parser.add_argument(
+        "--gapartnet_clip_features_path",
+        help="Path to GAPartNet CLIP features pickle file.",
+        default=None,
+    )
+    parser.add_argument(
+        "--gapartnet_sbert_features_path",
+        help="Path to GAPartNet SBERT features pickle file.",
+        default=None,
+    )
+
+
 
     args = parser.parse_args()
 
@@ -207,6 +224,10 @@ if __name__ == "__main__":
         openai_org=args.openai_org,
         objaverse_asset_dir=OBJATHOR_ASSETS_DIR,
         single_room=ast.literal_eval(args.single_room),
+        gapartnet_annotations_path=args.gapartnet_annotations_path,
+        gapartnet_clip_features_path=args.gapartnet_clip_features_path,
+        gapartnet_sbert_features_path=args.gapartnet_sbert_features_path,
+
     )
 
     if args.used_assets != [] and args.used_assets.endswith(".txt"):
