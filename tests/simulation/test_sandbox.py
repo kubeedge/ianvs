@@ -212,6 +212,18 @@ class JobAdministratorTest(unittest.TestCase):
                 # a prebuilt image is not built from the sources
                 sja.check_image_sources(SandboxProfile({"image": "my-image:1"}))
 
+    def test_check_image_sources_requirements(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            found = _write(tmp, "requirements.txt", "")
+            missing = os.path.join(tmp, "typo.txt")
+            sja.check_image_sources(SandboxProfile({"requirements": [found]}))
+            with self.assertRaisesRegex(RuntimeError, "requirements file .*typo.txt not found") \
+                    as raised:
+                sja.check_image_sources(SandboxProfile({"requirements": [found, missing]}))
+            self.assertNotIn(found, str(raised.exception))
+            # a prebuilt image does not install them
+            sja.check_image_sources(SandboxProfile({"image": "i:1", "requirements": [missing]}))
+
     def test_build_image_with_wheel(self):
         dockerfiles = []
 
@@ -659,20 +671,28 @@ class RunnerNetworkTest(unittest.TestCase):
 
 
 class BenchmarkingJobTest(unittest.TestCase):
+    def _run_job(self, tmp, sandbox_profile):
+        """run a job that stops before its cluster is built; returns the error."""
+        testenv = _write(tmp, "testenv.yaml", "testenv:\n  dataset: {}\n")
+        with mock.patch.object(benchmarkingjob, "TestEnv") as testenv_class, \
+                mock.patch.object(benchmarkingjob, "build_simulation_environment") as build:
+            testenv_class.__name__ = "TestEnv"
+            job = benchmarkingjob.BenchmarkingJob({
+                "name": "job", "testenv": testenv,
+                "test_object": {"type": "algorithms", "algorithms": [{"name": "a"}]},
+                "simulation": {"cluster_name": "c"}, "sandbox_profile": sandbox_profile})
+            with self.assertRaises(RuntimeError) as raised:
+                job.run()
+        build.assert_not_called()
+        return str(raised.exception)
+
     def test_missing_image_sources_fail_before_the_cluster_is_built(self):
         with tempfile.TemporaryDirectory() as tmp:
-            testenv = _write(tmp, "testenv.yaml", "testenv:\n  dataset: {}\n")
-            with mock.patch.object(benchmarkingjob, "TestEnv") as testenv_class, \
-                    mock.patch.object(sja, "ianvs_root", return_value=tmp), \
-                    mock.patch.object(benchmarkingjob, "build_simulation_environment") as build:
-                testenv_class.__name__ = "TestEnv"
-                job = benchmarkingjob.BenchmarkingJob({
-                    "name": "job", "testenv": testenv,
-                    "test_object": {"type": "algorithms", "algorithms": [{"name": "a"}]},
-                    "simulation": {"cluster_name": "c"}, "sandbox_profile": {}})
-                with self.assertRaisesRegex(RuntimeError, "pip install -e"):
-                    job.run()
-        build.assert_not_called()
+            with mock.patch.object(sja, "ianvs_root", return_value=tmp):
+                self.assertIn("pip install -e", self._run_job(tmp, {}))
+            missing = os.path.join(tmp, "typo.txt")
+            self.assertIn(f"{missing} not found",
+                          self._run_job(tmp, {"requirements": [missing]}))
 
 
 class RunTestcasesTest(unittest.TestCase):
