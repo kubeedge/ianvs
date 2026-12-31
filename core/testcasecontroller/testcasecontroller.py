@@ -32,7 +32,7 @@ class TestCaseController:
     def __init__(self):
         self.test_cases = []
 
-    def build_testcases(self, test_env, test_object):
+    def build_testcases(self, test_env, test_object, load_packages=True):
         """
         Build multiple test cases by Using a test environment and multiple test algorithms.
         """
@@ -40,7 +40,8 @@ class TestCaseController:
         test_object_type = test_object.get("type")
         test_object_config = test_object.get(test_object_type)
         if test_object_type == TestObjectType.ALGORITHMS.value:
-            algorithms = self._parse_algorithms_config(test_object_config)
+            algorithms = self._parse_algorithms_config(
+                test_object_config, load_packages=load_packages)
             for algorithm in algorithms:
                 self.test_cases.append(TestCase(test_env, algorithm))
 
@@ -82,7 +83,7 @@ class TestCaseController:
         return ranked_testcases, ranked_results
 
     @classmethod
-    def _parse_algorithms_config(cls, config):
+    def _parse_algorithms_config(cls, config, load_packages=True):
         algorithms = []
         for algorithm_config in config:
             name = algorithm_config.get("name")
@@ -92,7 +93,7 @@ class TestCaseController:
 
             try:
                 config = utils.yaml2dict(config_file)
-                algorithm = Algorithm(name, config)
+                algorithm = Algorithm(name, config, load_packages=load_packages)
                 # a simulation job rebuilds the algorithm from its config file
                 algorithm.config_url = config_file
                 algorithms.append(algorithm)

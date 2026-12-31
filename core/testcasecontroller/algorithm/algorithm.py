@@ -55,7 +55,7 @@ class Algorithm:
          config of the algorithm paradigm, includes: paradigm type, modules, etc.
     """
 
-    def __init__(self, name, config):
+    def __init__(self, name, config, load_packages=True):
         self.name = name
         self.paradigm_type: str = ""
         self.third_party_packages: list = []
@@ -82,7 +82,8 @@ class Algorithm:
         self.quantization_type: str = ""
         self.llama_quantize_path: str = ""
         self._parse_config(config)
-        self._load_third_party_packages()
+        if load_packages:
+            self._load_third_party_packages()
 
     # pylint: disable=R0911
     def paradigm(self, workspace: str, **kwargs):
