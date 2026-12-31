@@ -1,0 +1,4 @@
+# CPU-only PyTorch, as the edge node has no GPU. Only the CPU index is used here: with it as
+# an extra index next to PyPI, pip takes PyPI's CUDA build whenever that one is newer.
+--index-url https://download.pytorch.org/whl/cpu
+torch>=2.0.0
