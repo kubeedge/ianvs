@@ -30,7 +30,7 @@ from moviepy.editor import (
 )
 from tqdm import tqdm
 
-from ai2holodeck.constants import HOLODECK_BASE_DATA_DIR, THOR_COMMIT_ID
+from ai2holodeck.constants import HOLODECK_BASE_DATA_DIR, OBJATHOR_ASSETS_DIR, THOR_COMMIT_ID
 
 
 def all_edges_white(img):
@@ -151,9 +151,9 @@ def get_top_down_frame_ithor(scene, objaverse_asset_dir, width=1024, height=1024
     return Image.fromarray(top_down_frame)
 
 
-def main(save_path):
+def main(save_path, objaverse_asset_dir=OBJATHOR_ASSETS_DIR):
     scene = compress_json.load(save_path + f"scene.json", "r")
-    image = get_top_down_frame(scene)
+    image = get_top_down_frame(scene, objaverse_asset_dir)
     image.save(f"test1.png")
 
     compress_json.dump(scene, save_path + f"scene.json", json_kwargs=dict(indent=4))
