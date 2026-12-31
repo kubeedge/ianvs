@@ -27,6 +27,13 @@ SEDNA_INSTALL_URL = ("https://raw.githubusercontent.com/kubeedge/sedna"
 SEDNA_INSTALL_URL_ENV = "SEDNA_INSTALL_URL"
 MEMORY_REQUIRE_KB = 4 * 1024 * 1024    # 4GB
 CPUS_REQUIRE = 4
+# KubeEdge's edge node rejects every new pod (DiskPressure) while less than this share of its
+# disk is free. This is the default imagefs.available in the evictionHard of its edgecore.yaml,
+# not an Ianvs setting: change it here if that changes. nodefs.available (10%) is on the same
+# disk, so it is reached later. kind's own nodes have these limits set to 0%.
+DISK_PRESSURE_PERCENT = 15
+# what building the cluster and the sandbox image can write, starting with no Docker images
+DISK_HEADROOM_GB = 10
 
 
 def _run(cmd, **kwargs):
@@ -175,6 +182,38 @@ def check_host_cpu():
         raise RuntimeError(msg)
 
 
+def check_host_disk():
+    """
+    check whether the edge nodes will have enough free disk to accept pods. Their disk is the
+    host's Docker data directory, and their limit is a share of its size, not a fixed amount.
+    Raises RuntimeError if the limit is already crossed; warns if the build may cross it.
+    """
+    ret = _run(["docker", "info", "--format", "{{.DockerRootDir}}"],
+               capture_output=True, text=True)
+    docker_dir = ret.stdout.strip() if ret is not None and ret.returncode == 0 else ""
+    try:
+        usage = shutil.disk_usage(docker_dir)
+    except OSError:
+        # e.g. Docker Desktop, whose data directory is not on this host
+        LOGGER.warning("check disk skipped: cannot read Docker's data directory (%s)", docker_dir)
+        return
+
+    gigabyte = 1024 ** 3
+    free = usage.free / gigabyte
+    limit = usage.total * DISK_PRESSURE_PERCENT / 100 / gigabyte
+    detail = (f"{free:.1f} GB is free in {docker_dir}, and the edge nodes reject pods "
+              f"(DiskPressure) below {limit:.1f} GB, {DISK_PRESSURE_PERCENT}% of the disk")
+    if free < limit:
+        msg = f"The current free disk is insufficient: {detail}."
+        LOGGER.error(msg)
+        raise RuntimeError(msg)
+    if free < limit + DISK_HEADROOM_GB:
+        LOGGER.warning("The free disk may run out during the simulation: %s. The build can write "
+                       "up to about %s GB.", detail, DISK_HEADROOM_GB)
+        return
+    LOGGER.info("check disk successful")
+
+
 def check_host_enviroment():
     """
     check the host enviroment, includes docker, kind, memory and cpu (in that order).
@@ -216,6 +255,8 @@ def build_simulation_enviroment(simulation):
     build a simulation enviroment
     """
     check_host_enviroment()         # check the enviroment
+    if simulation.edge_number:
+        check_host_disk()
 
     ret = _run(["bash", "-s", "--"], input=_fetch_installer(), env=_installer_env(simulation))
     if ret is None or ret.returncode != 0:

@@ -38,6 +38,49 @@ class AdminTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 admin.check_host_docker()
 
+    def _check_disk(self, free_gb, total_gb):
+        docker = mock.Mock(returncode=0, stdout="/var/lib/docker\n")
+        usage = mock.Mock(total=total_gb * 1024 ** 3, free=free_gb * 1024 ** 3)
+        with mock.patch.object(admin, "_run", return_value=docker), \
+                mock.patch.object(admin.shutil, "disk_usage", return_value=usage) as disk_usage, \
+                mock.patch.object(admin, "LOGGER") as logger:
+            try:
+                admin.check_host_disk()
+            finally:
+                disk_usage.assert_called_once_with("/var/lib/docker")
+        return logger
+
+    def test_disk_limit_is_a_share_of_the_disk(self):
+        # 28 GB free is too little on a 196 GB disk (limit 29.4 GB), but plenty on a 32 GB one
+        with self.assertRaisesRegex(RuntimeError, "below 29.4 GB"):
+            self._check_disk(free_gb=28, total_gb=196)
+        logger = self._check_disk(free_gb=28, total_gb=32)
+        logger.warning.assert_not_called()
+
+    def test_disk_warns_when_the_build_may_cross_the_limit(self):
+        logger = self._check_disk(free_gb=35, total_gb=196)
+        logger.warning.assert_called_once()
+        logger = self._check_disk(free_gb=40, total_gb=196)
+        logger.warning.assert_not_called()
+
+    def test_disk_check_skipped_without_docker_dir(self):
+        for ret in (None, mock.Mock(returncode=1, stdout=""),
+                    mock.Mock(returncode=0, stdout="/no/such/docker/dir\n")):
+            with mock.patch.object(admin, "_run", return_value=ret), \
+                    mock.patch.object(admin, "LOGGER") as logger:
+                admin.check_host_disk()
+            logger.warning.assert_called_once()
+
+    def test_disk_checked_before_the_build_only_with_edge_nodes(self):
+        for edge_number, calls in ((1, 1), (0, 0)):
+            simulation = Simulation({"cloud_number": 1, "edge_number": edge_number})
+            with mock.patch.object(admin, "check_host_enviroment"), \
+                    mock.patch.object(admin, "check_host_disk") as check_disk, \
+                    mock.patch.object(admin, "_fetch_installer", return_value=b""), \
+                    mock.patch.object(admin, "_run", return_value=mock.Mock(returncode=0)):
+                admin.build_simulation_enviroment(simulation)
+            self.assertEqual(check_disk.call_count, calls)
+
     def test_env_versions(self):
         env = admin._installer_env(Simulation({"cluster_name": "c"}))
         self.assertEqual(env["KUBEEDGE_VERSION"], "v1.21.0")
