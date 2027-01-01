@@ -89,7 +89,7 @@ class BenchmarkingJob:
         self.workspace = os.path.join(self.workspace, self.name)
 
         if self.simulation is not None:
-            build_simulation_environment(self.simulation)
+            installer = build_simulation_environment(self.simulation)
 
         try:
             self.test_env.prepare()
@@ -111,7 +111,7 @@ class BenchmarkingJob:
                 self.rank.plot()
         finally:
             if self.simulation is not None:
-                destroy_simulation_environment(self.simulation)
+                destroy_simulation_environment(self.simulation, installer)
 
     def _parse_config(self, config: dict):
         # pylint: disable=C0103

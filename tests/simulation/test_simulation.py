@@ -5,6 +5,7 @@ import threading
 import unittest
 from unittest import mock
 
+from core.cmd.obj.benchmarkingjob import BenchmarkingJob
 from core.testcasecontroller.simulation import Simulation
 from core.testcasecontroller.simulation import simulation as simulation_module
 from core.testcasecontroller.simulation_system_admin import simulation_system_admin as admin
@@ -51,7 +52,7 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(latest["SEDNA_VERSION"], "latest")
 
     def test_installer_url(self):
-        ok = mock.Mock(returncode=0, stdout=b"#!/bin/bash")
+        ok = mock.Mock(returncode=0, stderr=b"")
         with mock.patch.object(admin, "_run", return_value=ok) as run, \
                 mock.patch.dict(admin.os.environ, {}, clear=True):
             admin._fetch_installer()
@@ -90,26 +91,52 @@ class AdminTest(unittest.TestCase):
         with mock.patch.dict(admin.os.environ, {"NO_PROXY": "127.0.0.1",
                                                "no_proxy": "127.0.0.1"}):
             admin.os.environ["SEDNA_INSTALL_URL"] = url + "/install"
-            self.assertEqual(admin._fetch_installer(), b"#!/bin/bash\n")
+            with self.assertLogs(admin.LOGGER, level="WARNING") as logs:
+                self.assertEqual(admin._fetch_installer(), b"#!/bin/bash\n")
+            self.assertIn("503", logs.output[0])
+            with mock.patch.object(admin.LOGGER, "warning") as warning:
+                self.assertEqual(admin._fetch_installer(), b"#!/bin/bash\n")
+                warning.assert_not_called()
             admin.os.environ["SEDNA_INSTALL_URL"] = url + "/missing"
             with self.assertRaisesRegex(RuntimeError, r"curl.*22.*404"):
                 admin._fetch_installer()
-        self.assertEqual(requests, ["/install", "/install", "/missing"])
+        self.assertEqual(requests, ["/install", "/install", "/install", "/missing"])
 
     def test_missing_curl(self):
         with mock.patch.object(admin, "_run", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "curl"):
                 admin._fetch_installer()
 
-    def test_failed_build_cleans_up(self):
+    def test_job_reuses_installer_when_preparation_fails(self):
+        with mock.patch.object(BenchmarkingJob, "_parse_config"):
+            job = BenchmarkingJob({})
+        job.simulation = Simulation({"cluster_name": "c"})
+        job.test_env = mock.Mock()
+        job.test_env.prepare.side_effect = RuntimeError("prepare failed")
+        with mock.patch.object(admin, "check_host_enviroment"), \
+                mock.patch.object(admin, "_fetch_installer", side_effect=[b"script"]), \
+                mock.patch.object(admin, "_run", return_value=mock.Mock(returncode=0)) as run:
+            with self.assertRaisesRegex(RuntimeError, "prepare failed"):
+                job.run()
+        self.assertEqual(run.call_args.args[0], ["bash", "-s", "--", "clean"])
+        self.assertEqual(run.call_args.kwargs["input"], b"script")
+
+    def test_failed_build_reuses_installer_for_cleanup(self):
         sim = Simulation({"cluster_name": "c"})
         with mock.patch.object(admin, "check_host_enviroment"), \
-                mock.patch.object(admin, "_fetch_installer", return_value=b""), \
-                mock.patch.object(admin, "_run", return_value=mock.Mock(returncode=1)), \
-                mock.patch.object(admin, "destory_simulation_enviroment") as destroy:
-            with self.assertRaises(RuntimeError):
+                mock.patch.object(admin, "_fetch_installer", side_effect=[b"script"]), \
+                mock.patch.object(admin, "_run", side_effect=[mock.Mock(returncode=1),
+                                                             mock.Mock(returncode=0)]) as run:
+            with self.assertRaisesRegex(RuntimeError, "build failed"):
                 admin.build_simulation_enviroment(sim)
-        destroy.assert_called_once_with(sim)
+        self.assertEqual(run.call_args.args[0], ["bash", "-s", "--", "clean"])
+        self.assertEqual(run.call_args.kwargs["input"], b"script")
+
+    def test_standalone_cleanup_downloads_installer(self):
+        with mock.patch.object(admin, "_fetch_installer", return_value=b"script"), \
+                mock.patch.object(admin, "_run", return_value=mock.Mock(returncode=7)) as run:
+            self.assertEqual(admin.destroy_simulation_environment(Simulation({})), 7)
+        self.assertEqual(run.call_args.kwargs["input"], b"script")
 
 
 if __name__ == "__main__":
