@@ -9,6 +9,7 @@ You need:
 - a Linux host, or WSL 2 on Windows (see below);
 - Docker, with its daemon running, and [kind](https://kind.sigs.k8s.io/docs/user/quick-start/);
 - at least 4 CPU cores and 4 GB of available memory for the cluster, plus what your test cases need;
+- free disk: 15% of the disk that holds Docker's data, plus about 10 GB for a first run (see [the host checks](#2-run-the-benchmarkingjob));
 - network access to Docker Hub, GitHub and PyPI.
 
 Install Ianvs with the [installation guide](how-to-install-ianvs.md), then run the example from the Ianvs root:
@@ -40,7 +41,7 @@ The `simulation controller` has three parts:
 
 - The `Simulation System Administrator`
   1. parses the `simulation` config;
-  2. checks the host: Docker, kind, memory and CPU;
+  2. checks the host: Docker, kind, memory, CPU and disk;
   3. builds the simulation cluster with Sedna's all-in-one installer: kind for the Kubernetes nodes, KubeEdge for the edge nodes, and Sedna;
   4. removes the cluster when the job ends.
 - The `Simulation Job Administrator`
@@ -118,6 +119,7 @@ The `Simulation System Administrator` first checks the host:
 2. Whether `kind` is installed and `kind version` runs. If not, Ianvs stops with an error that links to the kind quick start.
 3. Whether at least 4 GB of memory is available. Ianvs reads `MemAvailable` from `/proc/meminfo` (falling back to `MemFree`), and inside a container it also applies the container's memory limit (cgroup).
 4. Whether at least 4 CPU cores are available. Ianvs counts the cores it is allowed to use, and inside a container it also applies the container's CPU limit (cgroup), so the check reflects what the simulation can really use.
+5. With edge nodes, whether enough disk is free where Docker keeps its data. An edge node reports `DiskPressure` and rejects every new pod while less than 15% of that disk is free, so the limit grows with the disk: 4.8 GB on a 32 GB disk, but 29.4 GB on a 196 GB one. Ianvs stops if the limit is already crossed, and warns if the build, which can write about 10 GB on a first run, may cross it.
 
 Then it builds the cluster. A run with one cloud worker and one edge node prints, among the installer's output (your timestamps will differ):
 
@@ -275,6 +277,7 @@ An example can run in the sandbox once it runs on the host and its needs fit the
 | `failed to download the installer from ...` | The Sedna all-in-one installer could not be downloaded. | Check the host's network access to `raw.githubusercontent.com`; building the environment needs a network connection. |
 | `cannot read host memory info (simulation requires a Linux host)` | Ianvs is not running on Linux. | Run the simulation on a Linux host, or in WSL 2 on Windows. |
 | `The current free memory is insufficient ...` or `The number of cpus is insufficient ...` | The host, or the container Ianvs runs in, has less than 4 GB of available memory or fewer than 4 CPU cores. | Free memory, raise the container's limits, or use a larger host. The message shows the current and required values. |
+| `The current free disk is insufficient ...`, `The free disk may run out ...`, or a pod `Evicted` with `DiskPressure` | Less than 15% of the disk that holds Docker's data is free, or was a few minutes ago. | Free disk space, for example with `docker image prune -a`, which removes the images no container uses. |
 | Windows becomes slow while the cluster runs | WSL 2 takes memory that Windows needs. | Limit WSL 2 in `.wslconfig` (see [On Windows with WSL 2](#on-windows-with-wsl-2)). |
 | The build fails while pulling `kubeedge/sedna-allinone-node:v1.30.0` | The node image is not available from Docker Hub. | Build it locally with Sedna's `scripts/installation/build-allinone-image.sh` (about 2 minutes), then run Ianvs again. |
 | The edge nodes fail to join with a `kubeedge_version` other than v1.21.0 | The node image's `keadm` is built for KubeEdge v1.21.0. | Use the default `v1.21.0`, or a node image built for your version. |
