@@ -198,7 +198,7 @@ class SystemMetricsProfiler:
     def _network(self, wall):
         traffic = [(s["t"], s.get("net_in", 0.0) + s.get("net_out", 0.0))
                    for s in self.samples if "net_in" in s or "net_out" in s]
-        bits = (traffic[-1][1] - traffic[0][1]) * 8 if len(traffic) > 1 else 0.0
+        bits = max(traffic[-1][1] - traffic[0][1], 0.0) * 8 if len(traffic) > 1 else 0.0
         return {
             "network_bandwidth_mbps_avg": self._per_second(bits / 1e6, wall),
             "network_bandwidth_mbps_peak": round(self._peak_rate(traffic, 8 / 1e6), 4),
