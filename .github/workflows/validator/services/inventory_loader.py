@@ -79,8 +79,16 @@ SCHEDULE_ACTION_NONE = "none"
 DEFAULT_TIER3_CADENCE_DAYS = 7
 
 
-def git_lines(args: Sequence[str]) -> List[str]:
-    return subprocess.check_output(["git", *args], text=True).splitlines()
+def git_paths(args: Sequence[str]) -> List[str]:
+    """Return the file names a git command lists, without Git's display quoting.
+
+    ``git diff --name-only`` quotes paths that contain non-ASCII bytes, tabs,
+    newlines, quotes or backslashes (``core.quotePath``), so splitting its text
+    yields spellings that never match a repository path. ``-z`` writes the raw
+    names NUL-separated instead, which this decodes the way the filesystem does.
+    """
+    output = subprocess.check_output(["git", *args])
+    return [os.fsdecode(path) for path in output.split(b"\0") if path]
 
 
 def normalize_path(value: str) -> str:
@@ -512,7 +520,7 @@ def detect_changes(
     inventory_path: Path,
     base_inventory_ref: str = "",
 ) -> dict:
-    changed_files = git_lines(["diff", "--name-only", base_ref, head_ref])
+    changed_files = git_paths(["diff", "--name-only", "-z", base_ref, head_ref])
     inventory_changed = (
         mode == MODE_DYNAMIC and inventory_path.as_posix() in changed_files
     )
