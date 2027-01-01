@@ -312,6 +312,32 @@ class JobAdministratorTest(unittest.TestCase):
             admin.run_job({"metadata": {"name": "j"}}, 10)
         self.assertEqual(ctx.exception.status, "EXEC_FAILURE")
 
+    def test_run_job_evicted_pod(self):
+        killed = [{"state": {"terminated": {"reason": "Error", "exitCode": 137}}}]
+        cases = (
+            # rejected before its container started
+            {"message": "Pod was rejected: The node had condition: [DiskPressure]. "},
+            # evicted while its container was running
+            {"message": "The node was low on resource: ephemeral-storage. ",
+             "containerStatuses": killed})
+        for case in cases:
+            admin = SimulationJobAdministrator("c")
+            pods = {"items": [{"status": {"phase": "Failed", "reason": "Evicted", **case}}]}
+            admin.kubectl = mock.Mock(side_effect=["applied", json.dumps(pods)])
+            with self.assertRaises(JobFailure) as ctx:
+                admin.run_job({"metadata": {"name": "j"}}, 10)
+            self.assertEqual(ctx.exception.status, "EXEC_FAILURE")
+            self.assertIn(f"Evicted: {case['message']}", str(ctx.exception))
+
+    def test_run_job_failed_container(self):
+        # the pod of a failed test case is Failed too, but has no reason of its own
+        admin = SimulationJobAdministrator("c")
+        terminated = {"reason": "OOMKilled", "exitCode": 137}
+        pods = {"items": [{"status": {"phase": "Failed", "containerStatuses": [
+            {"state": {"terminated": terminated}}]}}]}
+        admin.kubectl = mock.Mock(side_effect=["applied", json.dumps(pods)])
+        self.assertEqual(admin.run_job({"metadata": {"name": "j"}}, 10), terminated)
+
     def test_run_job_timeout(self):
         admin = SimulationJobAdministrator("c")
         admin.kubectl = mock.Mock(side_effect=["applied"] + [json.dumps({"items": []})] * 5)
