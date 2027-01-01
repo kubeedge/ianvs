@@ -18,6 +18,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 
 from core.common.log import LOGGER
 
@@ -205,39 +206,49 @@ def _fetch_installer():
     url = os.environ.get(SEDNA_INSTALL_URL_ENV) or SEDNA_INSTALL_URL
     if url != SEDNA_INSTALL_URL:
         LOGGER.info("using the sedna installer %s", url)
-    ret = _run(["curl", "-fsSL", url], capture_output=True)
-    if ret is None or ret.returncode != 0:
-        raise RuntimeError(f"failed to download the installer from {url}")
-    return ret.stdout
+    # A seekable output file lets curl discard partial script bytes before a retry.
+    with tempfile.NamedTemporaryFile() as script:
+        ret = _run(["curl", "-fL", "--no-progress-meter", "--retry", "3", "--retry-max-time", "90",
+                    "--connect-timeout", "10", "--max-time", "60",
+                    "--output", script.name, "--", url], capture_output=True)
+        if ret is None:
+            raise RuntimeError("cannot download the installer: curl is missing or not executable")
+        if ret.returncode != 0:
+            detail = ret.stderr.decode(errors="replace").strip()
+            raise RuntimeError(f"failed to download the installer from {url}: "
+                               f"curl exited with code {ret.returncode}: {detail}")
+        if ret.stderr:
+            LOGGER.warning("Sedna installer download succeeded with curl warnings: %s",
+                           ret.stderr.decode(errors="replace").strip())
+        return script.read()
 
 
 def build_simulation_enviroment(simulation):
-    """
-    build a simulation enviroment
-    """
+    """Build the simulation environment and return the installer for cleanup."""
     check_host_enviroment()         # check the enviroment
 
-    ret = _run(["bash", "-s", "--"], input=_fetch_installer(), env=_installer_env(simulation))
+    installer = _fetch_installer()
+    ret = _run(["bash", "-s", "--"], input=installer, env=_installer_env(simulation))
     if ret is None or ret.returncode != 0:
         # a failed install can leave a partial cluster behind; clean up best-effort
         LOGGER.error("simulation enviroment build failed, cleaning up the partial cluster")
-        try:
-            destory_simulation_enviroment(simulation)
-        except RuntimeError as err:
-            LOGGER.error("cleanup after failed build also failed: %s", err)
+        status = destory_simulation_enviroment(simulation, installer)
+        if status != 0:
+            LOGGER.error("cleanup after failed build also failed with status %s", status)
         raise RuntimeError("The simulation enviroment build failed.")
 
     LOGGER.info("Congratulation! The simulation enviroment build successful!")
+    return installer
 
 
-def destory_simulation_enviroment(simulation):
-    """
-    destroy the simulation enviroment; returns the installer's exit code.
-    """
+def destory_simulation_enviroment(simulation, installer=None):
+    """Run clean with the build script, fetching it only for standalone teardown."""
+    if installer is None:
+        installer = _fetch_installer()
     env = dict(os.environ)
     if simulation.cluster_name:
         env["CLUSTER_NAME"] = simulation.cluster_name
-    ret = _run(["bash", "-s", "--", "clean"], input=_fetch_installer(), env=env)
+    ret = _run(["bash", "-s", "--", "clean"], input=installer, env=env)
     return -1 if ret is None else ret.returncode
 
 
