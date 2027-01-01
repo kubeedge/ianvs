@@ -482,6 +482,14 @@ class ProfilerTest(unittest.TestCase):
         self.assertEqual(metrics["gpu_energy_joules"], "N/A")
         self.assertEqual(list(metrics), list(smp.SYSTEM_METRIC_NAMES))
 
+    def test_network_bandwidth_clamps_counter_reset(self):
+        profiler = smp.SystemMetricsProfiler((1024, 1), (50, 20))
+        profiler.add(smp.parse_sample(_sample(0, 1, 0, net=(5e6, 5e6))))
+        profiler.add(smp.parse_sample(_sample(10, 1, 0, net=(1e6, 1e6))))
+        metrics = profiler.metrics({}, False, "")
+        self.assertEqual(metrics["network_bandwidth_mbps_avg"], 0.0)
+        self.assertEqual(metrics["network_bandwidth_mbps_peak"], 0.0)
+
     def test_rates_use_the_container_lifetime(self):
         # 1.8 CPU-s in a 3 s container on 1 core, of which the test case itself ran 1.4 s
         profiler = smp.SystemMetricsProfiler((1024, 1), (100, 0))
