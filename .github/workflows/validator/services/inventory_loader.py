@@ -83,7 +83,7 @@ def git_paths(args: Sequence[str]) -> List[str]:
     """Return the file names a git command lists, without Git's display quoting.
 
     ``git diff --name-only`` quotes paths that contain non-ASCII bytes, tabs,
-    quotes or backslashes (``core.quotePath``), so splitting its text output
+    newlines, quotes or backslashes (``core.quotePath``), so splitting its text
     yields spellings that never match a repository path. ``-z`` writes the raw
     names NUL-separated instead, which this decodes the way the filesystem does.
     """
