@@ -1,0 +1,29 @@
+# Runs the llm_simple_qa single-task learning example (Qwen2.5-0.5B-Instruct) in the
+# Simulation Sandbox, with the example's own benchmarking job, test environment and
+# algorithm, unchanged. The blocks below are added to the example's job. Prepare the
+# dataset first, as the example's README describes. The model is downloaded during the
+# run. A run uses about 13 GB of disk where Docker keeps its data. From the Ianvs root:
+#   ianvs -f examples/llm_simple_qa/benchmarkingjob.yaml \
+#         -s tests/simulation/llm_simple_qa/sandbox.yaml
+simulation:
+  cloud_number: 1
+  edge_number: 1
+  cluster_name: "llm-simple-qa-sandbox"
+  kubeedge_version: "v1.21.0"
+sandbox_profile:
+  enabled: true
+  # the example is tested on Python 3.8
+  base_image: "python:3.8-slim"
+  # the example's own requirements
+  requirements:
+    - "./examples/llm_simple_qa/requirements.txt"
+  # the edge node has no GPU: CPU-only PyTorch, instead of the CUDA build (about 2 GB)
+  pip_extra_index_url: "https://download.pytorch.org/whl/cpu"
+  timeout: 3600
+  system_metrics: "all"
+device_simulation:
+  # the model is about 1 GB on disk and needs more than the 1024 MiB default in memory
+  max_memory_mb: 4096
+  max_cpu_cores: 2
+  network_bandwidth_mbps: 50
+  network_latency_ms: 20

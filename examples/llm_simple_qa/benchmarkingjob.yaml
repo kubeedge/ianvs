@@ -57,7 +57,9 @@ benchmarkingjob:
       # currently the options of value are as follows:
       #   1> "all": select all metrics in the leaderboard;
       #   2> metrics in the leaderboard, e.g., "f1_score"
-      metrics: [ "acc" ]
+      # the system metrics are measured only in the simulation sandbox (N/A on the host)
+      metrics: [ "acc", "tokens_per_second", "wall_time_s", "peak_memory_mb",
+                 "cpu_utilization_avg", "network_bandwidth_mbps_avg" ]
 
     # model of save selected and all dataitems in workspace; string type;
     # currently the options of value are as follows:

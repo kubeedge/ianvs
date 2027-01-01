@@ -89,14 +89,17 @@ class BaseModel:
         )
         model_inputs = self.tokenizer([text], return_tensors="pt").to(device)
         
+        start = time.perf_counter()
         generated_ids = self.model.generate(
             model_inputs.input_ids,
             max_new_tokens=512
         )
+        seconds = time.perf_counter() - start
         generated_ids = [
             output_ids[len(input_ids):] for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
         ]
         
         response = self.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
         
-        return response
+        # the text is for acc, the number of generated tokens and the time for tokens_per_second
+        return {"text": response, "tokens": len(generated_ids[0]), "seconds": seconds}
