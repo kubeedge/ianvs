@@ -11,7 +11,15 @@ You need:
 - at least 4 CPU cores and 4 GB of available memory for the cluster, plus what your test cases need;
 - network access to Docker Hub, GitHub and PyPI.
 
-Install Ianvs with the [installation guide](how-to-install-ianvs.md), then run the example from the Ianvs root:
+Install Ianvs with the [installation guide](how-to-install-ianvs.md), but in editable mode: as its last step, run this in the Ianvs root instead of `python setup.py install`:
+
+```shell
+python -m pip install -e .
+```
+
+The sandbox image is built from the Ianvs source tree (`core`, `requirements.txt` and `resources/third_party`), and a regular install copies only the Python packages. A job with a prebuilt `image` in its `sandbox_profile` runs with either install.
+
+Then run the example from the Ianvs root:
 
 ```shell
 ianvs -f tests/simulation/sandbox_example/benchmarkingjob.yaml
@@ -272,6 +280,8 @@ An example can run in the sandbox once it runs on the host and its needs fit the
 | `docker is not installed; install it from https://docs.docker.com/get-docker/` | Docker is not on the host. | Install Docker, then run Ianvs again. |
 | `docker is installed but the daemon is not reachable; is it running?` | The Docker daemon is stopped, or your user cannot access it. | Start the daemon (for example `sudo systemctl start docker`, or Docker Desktop with WSL integration) and make sure your user may run `docker version`. |
 | `kind is not installed; install it from https://kind.sigs.k8s.io/docs/user/quick-start/` | kind is not on the host. | Install kind, then run Ianvs again. |
+| `cannot build the sandbox image: ... not found in ...` | Ianvs runs from a regular install, which does not have the files the image is built from. | Run `python -m pip install -e .` in the Ianvs root, or set a prebuilt `image` in `sandbox_profile`. |
+| `sandbox requirements file ... not found` | A path in the `requirements` of `sandbox_profile` is wrong. | Correct the path. A relative path starts from the directory Ianvs runs in, not from the config file. |
 | `failed to download the installer from ...` | The Sedna all-in-one installer could not be downloaded. | Check the host's network access to `raw.githubusercontent.com`; building the environment needs a network connection. |
 | `cannot read host memory info (simulation requires a Linux host)` | Ianvs is not running on Linux. | Run the simulation on a Linux host, or in WSL 2 on Windows. |
 | `The current free memory is insufficient ...` or `The number of cpus is insufficient ...` | The host, or the container Ianvs runs in, has less than 4 GB of available memory or fewer than 4 CPU cores. | Free memory, raise the container's limits, or use a larger host. The message shows the current and required values. |

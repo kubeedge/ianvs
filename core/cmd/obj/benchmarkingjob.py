@@ -25,7 +25,8 @@ from core.testcasecontroller.simulation import Simulation
 from core.testcasecontroller.simulation_system_admin import (
     build_simulation_environment, destroy_simulation_environment)
 from core.testcasecontroller.testcasecontroller import TestCaseController
-from core.simulationcontroller import SandboxProfile, SimulationController
+from core.simulationcontroller import (
+    SandboxProfile, SimulationController, check_image_sources)
 
 
 # pylint: disable=too-few-public-methods,too-many-instance-attributes
@@ -88,6 +89,11 @@ class BenchmarkingJob:
         """
         self.workspace = os.path.join(self.workspace, self.name)
 
+        sandboxed = self.sandbox_profile is not None and self.sandbox_profile.enabled
+        if sandboxed:
+            # fail now rather than after the cluster is built, which takes minutes
+            check_image_sources(self.sandbox_profile)
+
         if self.simulation is not None:
             build_simulation_environment(self.simulation)
 
@@ -98,7 +104,7 @@ class BenchmarkingJob:
                                                      test_object=self.test_object)
 
             simulation_controller = None
-            if self.sandbox_profile is not None and self.sandbox_profile.enabled:
+            if sandboxed:
                 simulation_controller = SimulationController(
                     self.simulation, self.sandbox_profile, self.testenv_url)
                 simulation_controller.prepare()

@@ -15,5 +15,6 @@
 # pylint: disable=missing-module-docstring
 from .sandbox_manager import SandboxProfile, load_sandbox_config
 from .simulation_controller import SimulationController
-from .simulation_job_administrator import JobFailure, SimulationJobAdministrator
+from .simulation_job_administrator import (
+    JobFailure, SimulationJobAdministrator, check_image_sources)
 from .system_metrics_profiler import SYSTEM_METRIC_NAMES, SystemMetricsProfiler
