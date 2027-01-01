@@ -70,7 +70,7 @@ ianvs -f examples/llm_simple_qa/benchmarkingjob.yaml \
 
 The leaderboard also shows the run time, peak memory, CPU utilization and network use. `all_rank.csv` in the workspace has all the system metrics.
 
-The sandbox needs a Linux host with Docker and kind. A run uses about 13 GB of disk where Docker keeps its data; leave some more free, or Kubernetes evicts the test case. See the [simulation guide](../../docs/guides/how-to-build-simulation-env.md) for the setup and the meaning of each metric.
+The sandbox needs a Linux host with Docker and kind. A run uses about 13 GB of disk where Docker keeps its data, plus 15% of that disk's size free, or Kubernetes evicts the test case. See the [simulation guide](../../docs/guides/how-to-build-simulation-env.md) for the setup and the meaning of each metric.
 
 ## OpenCompass Evaluation
 
