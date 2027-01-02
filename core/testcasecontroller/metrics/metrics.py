@@ -25,7 +25,7 @@ from core.common.utils import load_module
 def samples_transfer_ratio_func(system_metric_info: dict):
     """
     compute samples transfer ratio:
-        ratio = nums of all inference samples / nums of all transfer samples
+        ratio = nums of all transfer samples / nums of all inference samples
 
     Parameters
     ----------
@@ -45,7 +45,9 @@ def samples_transfer_ratio_func(system_metric_info: dict):
     for inference_data, transfer_data in info:
         inference_num += len(inference_data)
         transfer_num += len(transfer_data)
-    return round(float(transfer_num) / (inference_num + 1), 4)
+    if inference_num == 0:
+        return 0.0
+    return round(float(transfer_num) / inference_num, 4)
 
 
 def compute(key, matrix):
