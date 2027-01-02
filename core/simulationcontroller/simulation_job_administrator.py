@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from decimal import Decimal
 
 from core.common.log import LOGGER
 from core.simulationcontroller.runner import NETWORK_READY_FILE
@@ -344,7 +345,8 @@ class SimulationJobAdministrator:
         resources : tuple
             (max_memory_mb, max_cpu_cores)
         """
-        memory_mb, cpus = resources
+        memory_mib, cpus = resources
+        memory_mib = Decimal(str(memory_mib))
         volumes, volume_mounts = [], []
         for i, (node_path, path) in enumerate(mounts):
             volumes.append({"name": f"path-{i}", "hostPath": {"path": node_path}})
@@ -353,9 +355,9 @@ class SimulationJobAdministrator:
         # counted against the memory limit. The container default of 64 MiB is filled by
         # the data loader workers of a PyTorch test case with one batch of images.
         volumes.append({"name": "dshm", "emptyDir": {"medium": "Memory",
-                                                     "sizeLimit": f"{int(memory_mb) // 2}Mi"}})
+                                                     "sizeLimit": f"{memory_mib / 2:f}Mi"}})
         volume_mounts.append({"name": "dshm", "mountPath": "/dev/shm"})
-        limits = {"memory": f"{int(memory_mb)}Mi", "cpu": str(cpus)}
+        limits = {"memory": f"{memory_mib:f}Mi", "cpu": str(cpus)}
         return {
             "apiVersion": "batch/v1",
             "kind": "Job",

@@ -197,6 +197,17 @@ class JobAdministratorTest(unittest.TestCase):
         # /dev/shm: memory-backed, half of the memory limit
         self.assertEqual(spec["volumes"][-1]["emptyDir"], {"medium": "Memory", "sizeLimit": "512Mi"})
 
+    def test_fractional_memory_limit(self):
+        profile = SandboxProfile({}, {"max_memory_mb": 256.5})
+        manifest = SimulationJobAdministrator.job_manifest(
+            "ianvs-x", "edge0", "img:1", ["python"], [],
+            profile.resources("singletasklearning"), "/work")
+        spec = manifest["spec"]["template"]["spec"]
+        resources = spec["containers"][0]["resources"]
+        self.assertEqual(resources["limits"]["memory"], "256.5Mi")
+        self.assertEqual(resources["requests"]["memory"], "256.5Mi")
+        self.assertEqual(spec["volumes"][-1]["emptyDir"]["sizeLimit"], "128.25Mi")
+
     def test_build_image_with_wheel(self):
         dockerfiles = []
 
