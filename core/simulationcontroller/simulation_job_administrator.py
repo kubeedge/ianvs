@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from decimal import Decimal
 
 from core.common.log import LOGGER
 from core.simulationcontroller.runner import NETWORK_READY_FILE
@@ -345,6 +346,12 @@ class SimulationJobAdministrator:
             (max_memory_mb, max_cpu_cores)
         """
         memory_mb, cpus = resources
+        # Preserve the configured MiB value rather than truncating fractional limits.
+        memory_mb = Decimal(str(memory_mb))
+        if not memory_mb.is_finite():
+            raise ValueError("The memory limit must be finite.")
+        memory_limit = f"{memory_mb.normalize():f}Mi"
+        shm_limit = f"{(memory_mb / 2).normalize():f}Mi"
         volumes, volume_mounts = [], []
         for i, (node_path, path) in enumerate(mounts):
             volumes.append({"name": f"path-{i}", "hostPath": {"path": node_path}})
@@ -353,9 +360,9 @@ class SimulationJobAdministrator:
         # counted against the memory limit. The container default of 64 MiB is filled by
         # the data loader workers of a PyTorch test case with one batch of images.
         volumes.append({"name": "dshm", "emptyDir": {"medium": "Memory",
-                                                     "sizeLimit": f"{int(memory_mb) // 2}Mi"}})
+                                                     "sizeLimit": shm_limit}})
         volume_mounts.append({"name": "dshm", "mountPath": "/dev/shm"})
-        limits = {"memory": f"{int(memory_mb)}Mi", "cpu": str(cpus)}
+        limits = {"memory": memory_limit, "cpu": str(cpus)}
         return {
             "apiVersion": "batch/v1",
             "kind": "Job",
